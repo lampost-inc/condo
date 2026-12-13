@@ -1,0 +1,16 @@
+{
+  "site": "Plant", "sites": "Plants",
+  "hostLocation": "Department", "hostLocations": "Departments",
+  "host": "Employee", "hosts": "Employees",
+  "visit": "Visitor", "visits": "Visitors",
+  "pass": "Appointment pass", "passes": "Appointment passes",
+  "regularVisitor": "Contract worker", "regularVisitors": "Contract workers",
+  "attendance": "Contractor attendance",
+  "delivery": "Inbound delivery", "deliveries": "Inbound deliveries",
+  "ticket": "Facility request", "tickets": "Facility requests",
+  "notice": "Circular", "notices": "Circulars",
+  "guard": "Security officer", "guards": "Security officers",
+  "household": "Department",
+  "escalationFallback": "the department head, then reception",
+  "shareText": "Your appointment at {site}, {hostLocation}, is confirmed. Show code {code} at the gate. Valid {validity}."
+}
