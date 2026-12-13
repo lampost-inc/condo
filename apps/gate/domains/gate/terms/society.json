@@ -1,0 +1,16 @@
+{
+  "site": "Society", "sites": "Societies",
+  "hostLocation": "Flat", "hostLocations": "Flats",
+  "host": "Resident", "hosts": "Residents",
+  "visit": "Visitor", "visits": "Visitors",
+  "pass": "Guest pass", "passes": "Guest passes",
+  "regularVisitor": "Daily help", "regularVisitors": "Daily help",
+  "attendance": "Attendance",
+  "delivery": "Parcel", "deliveries": "Parcels",
+  "ticket": "Complaint", "tickets": "Complaints",
+  "notice": "Notice", "notices": "Notices",
+  "guard": "Guard", "guards": "Guards",
+  "household": "Household",
+  "escalationFallback": "other household members",
+  "shareText": "You're invited to {site}, {hostLocation}. Show code {code} at the gate. Valid {validity}."
+}
