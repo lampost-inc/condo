@@ -1,0 +1,465 @@
+# Society / factory Gate service: API contract (v1, frozen at G1)
+#
+# Source of truth for apps/gate (server), mobile/ (Resident and Guard apps),
+# contracts/mock-server and tests. After G1 only the lead changes this file, and
+# only additively; every change bumps CONTRACT_VERSION below.
+#
+# Conventions follow Condo's Keystone 5 apps so the real server can expose the
+# same shapes: list queries are all<Plural>(where, first, skip, sortBy), single
+# reads are <Type>(where: { id }), and custom actions are named mutations taking
+# one `data` input and returning the changed record or a result type.
+#
+# Neutral names in code; the words people see come from contracts/terms/*.json:
+#   Site          society | plant
+#   HostLocation  flat / unit | department / office
+#   Host          resident | employee
+#   Visit         visitor waiting at the gate
+#   Pass          guest pass | appointment pass
+#   RegularVisitor daily help | contract worker
+#   Attendance    daily-help attendance | contractor attendance
+#   Delivery      parcel | inbound delivery
+#   EntryLog      one audit row per entry (the "inside now" list)
+#
+# CONTRACT_VERSION = 1
+
+scalar DateTime   # ISO 8601 with offset, e.g. 2026-12-14T09:30:00+05:30
+scalar Date       # YYYY-MM-DD
+scalar Time       # HH:MM, 24-hour, site-local
+scalar JSON
+scalar Upload
+
+# ---------------------------------------------------------------- enums
+
+enum SiteType { society factory }
+
+enum VisitPurpose { guest delivery cab service meeting other }
+
+"""
+pending -> approved | denied | leave_at_gate      (a host decided)
+pending -> no_response                              (escalation exhausted)
+pending -> cancelled                                (the guard cancelled)
+"""
+enum VisitStatus { pending approved denied leave_at_gate no_response cancelled }
+
+enum VisitDecision { approve deny leave_at_gate }
+
+enum PassKind { one_time recurring }
+
+enum RegularVisitorRole { maid driver cook cleaner nanny contractor supplier other }
+
+enum DeliveryStatus { at_gate collected returned }
+
+enum EntryKind { visit pass regular_visitor delivery }
+
+enum PushPlatform { ios android }
+
+enum ClientApp { resident guard }
+
+enum Role { host guard site_admin }
+
+enum PassRejectReason { not_found expired not_yet_valid outside_time_window used_up revoked wrong_site }
+
+# ---------------------------------------------------------------- records
+
+type File { id: ID! publicUrl: String! mimetype: String }
+
+type Site {
+  id: ID!
+  name: String!
+  siteType: SiteType!
+  "Condo organization and property this site maps to (null for factory sites without Condo data)."
+  condoOrganizationId: ID
+  condoPropertyId: ID
+  timezone: String!                 # IANA, e.g. Asia/Kolkata
+  "Seconds a host has to answer before escalation moves to the next level."
+  approvalTimeoutSec: Int!          # default 45
+  "How many escalation levels before no_response (1 = primary host only)."
+  maxEscalationLevel: Int!          # default 3
+  visitorDataRetentionDays: Int!    # default 90
+}
+
+type Gate {
+  id: ID!
+  site: Site!
+  name: String!
+  isActive: Boolean!
+}
+
+type GuardDevice {
+  id: ID!
+  gate: Gate!
+  deviceId: String!
+  label: String
+  onDutyGuardName: String
+  lastSeenAt: DateTime
+}
+
+type HostLocation {
+  id: ID!
+  site: Site!
+  "Display name, e.g. 'A-101' or 'Quality department'."
+  name: String!
+  "Society: Condo unit reference. Null for factory departments."
+  condoPropertyId: ID
+  condoUnitName: String
+  condoUnitType: String
+}
+
+type Host {
+  id: ID!
+  site: Site!
+  hostLocation: HostLocation!
+  name: String!
+  phone: String
+  "Condo user behind this host (society); null for hosts imported from an HR list."
+  condoUserId: ID
+  "Order in the escalation chain: 1 is asked first."
+  escalationOrder: Int!
+  receivesApprovals: Boolean!
+  "Factory: department head who is asked when the employee does not answer."
+  isLocationHead: Boolean!
+}
+
+type Visit {
+  id: ID!
+  gate: Gate!
+  hostLocation: HostLocation!
+  visitorName: String!
+  visitorPhone: String
+  photo: File
+  purpose: VisitPurpose!
+  "Free text for purpose=other, a cab company, a courier name, etc."
+  note: String
+  status: VisitStatus!
+  escalationLevel: Int!
+  "When the current escalation level times out."
+  nextEscalationAt: DateTime
+  decidedBy: Host
+  decidedAt: DateTime
+  createdByDevice: GuardDevice
+  "Set when the guard created this visit by verifying a pass."
+  pass: Pass
+  "Idempotency key from the guard app's offline queue."
+  clientRequestId: String
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type PassRecurrence {
+  "ISO weekdays, 1 = Monday ... 7 = Sunday."
+  daysOfWeek: [Int!]!
+  fromTime: Time!
+  toTime: Time!
+}
+
+type Pass {
+  id: ID!
+  hostLocation: HostLocation!
+  issuedBy: Host!
+  visitorName: String!
+  visitorPhone: String
+  kind: PassKind!
+  "6 digits, unique among the site's currently valid passes."
+  code: String!
+  "Opaque token encoded in the QR (also unique)."
+  qrToken: String!
+  validFrom: DateTime!
+  validTo: DateTime!
+  recurrence: PassRecurrence
+  maxUses: Int            # null = unlimited within validity
+  uses: Int!
+  isRevoked: Boolean!
+  "Ready-made text to share by WhatsApp or SMS (uses the terminology pack)."
+  shareText: String!
+  createdAt: DateTime!
+}
+
+type RegularVisitor {
+  id: ID!
+  site: Site!
+  name: String!
+  phone: String
+  photo: File
+  role: RegularVisitorRole!
+  hostLocations: [HostLocation!]!
+  "6 digits, unique within the site."
+  accessCode: String!
+  qrToken: String!
+  "Factory contract workers: entry is refused after this date."
+  permitExpiresOn: Date
+  entryAlertsEnabled: Boolean!
+  isActive: Boolean!
+  "True while there is an open Attendance (checked in, not out)."
+  isInside: Boolean!
+}
+
+type Attendance {
+  id: ID!
+  regularVisitor: RegularVisitor!
+  gate: Gate!
+  inAt: DateTime!
+  outAt: DateTime
+}
+
+type Delivery {
+  id: ID!
+  hostLocation: HostLocation!
+  gate: Gate!
+  courier: String
+  note: String
+  photo: File
+  status: DeliveryStatus!
+  "The visit (purpose=delivery, status=leave_at_gate) this came from, if any."
+  visit: Visit
+  receivedAt: DateTime!
+  collectedAt: DateTime
+  "Only returned to hosts of the delivery's location; null for guards."
+  collectionOtp: String
+}
+
+type EntryLog {
+  id: ID!
+  gate: Gate!
+  kind: EntryKind!
+  "ID of the Visit, Pass, Attendance or Delivery behind this row."
+  sourceId: ID!
+  personName: String!
+  hostLocation: HostLocation
+  inAt: DateTime!
+  outAt: DateTime
+  exitGate: Gate
+}
+
+type PushDevice {
+  id: ID!
+  token: String!
+  platform: PushPlatform!
+  app: ClientApp!
+}
+
+type Me {
+  role: Role!
+  name: String
+  phone: String
+  "Host rows for this user (one per flat/department they belong to). Empty for guards."
+  hosts: [Host!]!
+  "Set for guard sessions."
+  guardDevice: GuardDevice
+  site: Site
+}
+
+type AuthResult {
+  "Bearer token for this API (Authorization: Bearer <token>)."
+  token: String!
+  me: Me!
+}
+
+type VerifyPassResult {
+  ok: Boolean!
+  reason: PassRejectReason
+  pass: Pass
+  "Created when ok = true."
+  entryLog: EntryLog
+}
+
+type CheckInResult {
+  ok: Boolean!
+  "not_found | inactive | permit_expired | already_inside"
+  reason: String
+  attendance: Attendance
+  regularVisitor: RegularVisitor
+}
+
+"Everything a guard device needs to verify passes and regular visitors with no network. Codes are hashed."
+type OfflineSnapshot {
+  gate: Gate!
+  generatedAt: DateTime!
+  validUntil: DateTime!
+  passes: [OfflinePass!]!
+  regularVisitors: [OfflineRegularVisitor!]!
+  hostLocations: [HostLocation!]!
+}
+
+type OfflinePass {
+  passId: ID!
+  "sha256(siteId + ':' + code) and sha256(siteId + ':' + qrToken), hex."
+  codeHash: String!
+  qrHash: String!
+  visitorName: String!
+  hostLocationId: ID!
+  validFrom: DateTime!
+  validTo: DateTime!
+  recurrence: PassRecurrence
+  usesLeft: Int
+}
+
+type OfflineRegularVisitor {
+  regularVisitorId: ID!
+  codeHash: String!
+  qrHash: String!
+  name: String!
+  role: RegularVisitorRole!
+  hostLocationIds: [ID!]!
+  permitExpiresOn: Date
+}
+
+type AttendanceDay { date: Date! inAt: DateTime outAt: DateTime minutes: Int }
+
+type AttendanceMonth {
+  regularVisitor: RegularVisitor!
+  month: String!              # YYYY-MM
+  days: [AttendanceDay!]!
+  daysPresent: Int!
+}
+
+# ---------------------------------------------------------------- inputs
+
+input WhereId { id: ID! }
+
+input VisitWhere {
+  gate: WhereId
+  hostLocation: WhereId
+  status: VisitStatus
+  status_in: [VisitStatus!]
+  createdAt_gte: DateTime
+  createdAt_lte: DateTime
+}
+
+input PassWhere { hostLocation: WhereId isRevoked: Boolean validTo_gte: DateTime }
+
+input RegularVisitorWhere { site: WhereId hostLocations_some: WhereId isActive: Boolean }
+
+input DeliveryWhere { hostLocation: WhereId gate: WhereId status: DeliveryStatus status_in: [DeliveryStatus!] }
+
+input EntryLogWhere { gate: WhereId hostLocation: WhereId kind: EntryKind outAt_is_null: Boolean inAt_gte: DateTime }
+
+input CreateVisitRequestInput {
+  gateId: ID!
+  hostLocationId: ID!
+  visitorName: String!
+  visitorPhone: String
+  purpose: VisitPurpose!
+  note: String
+  photo: Upload
+  clientRequestId: String
+}
+
+input DecideVisitRequestInput { visitId: ID! decision: VisitDecision! }
+
+input CancelVisitRequestInput { visitId: ID! }
+
+input PassRecurrenceInput { daysOfWeek: [Int!]! fromTime: Time! toTime: Time! }
+
+input CreateGuestPassInput {
+  hostLocationId: ID!
+  visitorName: String!
+  visitorPhone: String
+  kind: PassKind!
+  validFrom: DateTime!
+  validTo: DateTime!
+  recurrence: PassRecurrenceInput   # required when kind = recurring
+  maxUses: Int                      # default 1 for one_time, null for recurring
+}
+
+input RevokeGuestPassInput { passId: ID! }
+
+"Exactly one of code or qrToken."
+input VerifyPassInput { gateId: ID! code: String qrToken: String clientRequestId: String }
+
+input RegularVisitorCodeInput { gateId: ID! code: String qrToken: String clientRequestId: String }
+
+input CreateRegularVisitorInput {
+  siteId: ID!
+  name: String!
+  phone: String
+  photo: Upload
+  role: RegularVisitorRole!
+  hostLocationIds: [ID!]!
+  permitExpiresOn: Date
+}
+
+input UpdateRegularVisitorInput {
+  name: String
+  phone: String
+  photo: Upload
+  role: RegularVisitorRole
+  hostLocationIds: [ID!]
+  permitExpiresOn: Date
+  entryAlertsEnabled: Boolean
+  isActive: Boolean
+}
+
+input LogDeliveryInput {
+  gateId: ID!
+  hostLocationId: ID!
+  courier: String
+  note: String
+  photo: Upload
+  visitId: ID
+  clientRequestId: String
+}
+
+input CollectDeliveryInput { deliveryId: ID! otp: String! }
+
+input MarkExitInput { entryLogId: ID! gateId: ID! }
+
+input AuthenticateWithCondoTokenInput {
+  "Token from Condo's own sign-in (phone + SMS code) in the Resident app."
+  condoToken: String!
+}
+
+input GuardDutyLoginInput { gateId: ID! deviceId: String! pin: String! guardName: String! }
+
+input RegisterPushDeviceInput { token: String! platform: PushPlatform! app: ClientApp! }
+
+# ---------------------------------------------------------------- operations
+
+type Query {
+  me: Me
+
+  allVisits(where: VisitWhere, first: Int, skip: Int, sortBy: [String!]): [Visit!]!
+  Visit(where: WhereId!): Visit
+
+  allPasses(where: PassWhere, first: Int, skip: Int): [Pass!]!
+  Pass(where: WhereId!): Pass
+
+  allRegularVisitors(where: RegularVisitorWhere, first: Int, skip: Int): [RegularVisitor!]!
+  allAttendances(where: JSON, first: Int, skip: Int): [Attendance!]!
+  attendanceMonth(regularVisitorId: ID!, month: String!): AttendanceMonth!
+
+  allDeliveries(where: DeliveryWhere, first: Int, skip: Int): [Delivery!]!
+
+  allEntryLogs(where: EntryLogWhere, first: Int, skip: Int): [EntryLog!]!
+  "Open entries (no exit yet) at a gate's site, newest first."
+  insideNow(gateId: ID!): [EntryLog!]!
+
+  "Flats/departments at a site, for the guard keypad search."
+  allHostLocations(siteId: ID!, search: String, first: Int): [HostLocation!]!
+  "Hosts shown to the guard for a location (names only + escalation order; phone only after escalation)."
+  hostsForLocation(hostLocationId: ID!): [Host!]!
+
+  offlineSnapshot(gateId: ID!): OfflineSnapshot!
+}
+
+type Mutation {
+  authenticateWithCondoToken(data: AuthenticateWithCondoTokenInput!): AuthResult!
+  guardDutyLogin(data: GuardDutyLoginInput!): AuthResult!
+  registerPushDevice(data: RegisterPushDeviceInput!): PushDevice!
+
+  # Guard
+  createVisitRequest(data: CreateVisitRequestInput!): Visit!
+  cancelVisitRequest(data: CancelVisitRequestInput!): Visit!
+  verifyPass(data: VerifyPassInput!): VerifyPassResult!
+  checkInRegularVisitor(data: RegularVisitorCodeInput!): CheckInResult!
+  checkOutRegularVisitor(data: RegularVisitorCodeInput!): CheckInResult!
+  logDelivery(data: LogDeliveryInput!): Delivery!
+  markExit(data: MarkExitInput!): EntryLog!
+
+  # Host (resident / employee)
+  decideVisitRequest(data: DecideVisitRequestInput!): Visit!
+  createGuestPass(data: CreateGuestPassInput!): Pass!
+  revokeGuestPass(data: RevokeGuestPassInput!): Pass!
+  createRegularVisitor(data: CreateRegularVisitorInput!): RegularVisitor!
+  updateRegularVisitor(id: ID!, data: UpdateRegularVisitorInput!): RegularVisitor!
+  collectDelivery(data: CollectDeliveryInput!): Delivery!
+}
