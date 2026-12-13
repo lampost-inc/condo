@@ -1,0 +1,13 @@
+# Sub-flow: start a guard duty session (used by the guard flows)
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: guard.login.name
+- inputText: Maestro Guard
+- tapOn:
+    id: guard.login.pin
+- inputText: "1234"
+- tapOn:
+    id: guard.login.submit

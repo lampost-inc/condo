@@ -1,0 +1,25 @@
+# Resident 1 creates a one-time guest pass and sees its 6-digit code
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: auth.phone
+- inputText: "+919825000001"
+- tapOn:
+    id: auth.submit
+- tapOn:
+    id: auth.otp
+- inputText: "000000"
+- tapOn:
+    id: auth.submit
+- tapOn:
+    id: resident.invite.open
+- tapOn:
+    id: resident.invite.name
+- inputText: Meera Aunty
+- tapOn:
+    id: resident.invite.create
+- assertVisible:
+    id: resident.invite.code
+    text: "[0-9]{6}"
