@@ -1,0 +1,16 @@
+{
+  "name": "society-gate-tests",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Contract, load and end-to-end tests for the Gate service (runs against GATE_URL or an in-process mock)",
+  "scripts": {
+    "test": "vitest run contract",
+    "test:watch": "vitest contract",
+    "load": "node load/visits.js"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.7",
+    "ws": "^8.23.2"
+  }
+}

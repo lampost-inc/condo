@@ -1,0 +1,24 @@
+# Guard logs a visitor for A-101 and sees it approved (mock: AUTO_APPROVE_MS=4000)
+appId: ${APP_ID}
+---
+- runFlow: guard-login.yaml
+- tapOn:
+    id: guard.flat.search
+- inputText: A101
+- tapOn:
+    id: guard.flat.result.A-101
+- tapOn:
+    id: guard.visitor.name
+- inputText: Ravi Patel
+- tapOn:
+    id: guard.visitor.purpose.guest
+- tapOn:
+    id: guard.visitor.send
+- assertVisible:
+    id: guard.visit.status
+    text: Pending
+- extendedWaitUntil:
+    visible:
+      id: guard.visit.status
+      text: Approved
+    timeout: 15000

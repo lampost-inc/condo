@@ -1,0 +1,26 @@
+# Guard verifies a guest pass by typing its code
+appId: ${APP_ID}
+---
+- runScript:
+    file: scripts/create-pass.js
+- runFlow: guard-login.yaml
+- tapOn:
+    id: guard.verify.open
+- tapOn:
+    id: guard.verify.code
+- inputText: ${output.passCode}
+- tapOn:
+    id: guard.verify.submit
+- assertVisible:
+    id: guard.verify.result
+    text: Allowed
+# the same one-time code a second time is refused
+- tapOn:
+    id: guard.verify.code
+- eraseText
+- inputText: ${output.passCode}
+- tapOn:
+    id: guard.verify.submit
+- assertVisible:
+    id: guard.verify.result
+    text: .*[Uu]sed.*

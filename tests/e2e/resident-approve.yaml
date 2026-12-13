@@ -1,0 +1,28 @@
+# Resident 1 approves a visitor waiting at the gate for A-101
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: auth.phone
+- inputText: "+919825000001"
+- tapOn:
+    id: auth.submit
+- tapOn:
+    id: auth.otp
+- inputText: "000000"
+- tapOn:
+    id: auth.submit
+- runScript:
+    file: scripts/create-pending-visit.js
+- extendedWaitUntil:
+    visible:
+      id: resident.home.pendingBanner
+    timeout: 10000
+- tapOn:
+    id: resident.home.pendingBanner
+- assertVisible: Maestro Visitor
+- tapOn:
+    id: resident.approval.approve
+- assertNotVisible:
+    id: resident.home.pendingBanner
