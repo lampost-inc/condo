@@ -11,8 +11,8 @@ const { getKVClient } = require('@open-condo/keystone/kv')
 const { getLogger } = require('@open-condo/keystone/logging')
 
 const { createRealtimeHub } = require('./hub')
-const { createUpgradeRouter } = require('./router')
 const { createSiteEventPublisher } = require('./publisher')
+const { createUpgradeRouter } = require('./router')
 const { signGateToken, verifyGateToken } = require('./token')
 
 const WS_PATH = '/ws'
