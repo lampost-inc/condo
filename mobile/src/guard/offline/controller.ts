@@ -287,7 +287,7 @@ export class GuardOffline {
 
     async markExit (entryLogId: string, label: string): Promise<{ queued: boolean }> {
         const clientRequestId = newClientRequestId()
-        const data = { entryLogId, gateId: this.gateId }
+        const data = { entryLogId, gateId: this.gateId, clientRequestId }
         const r = await this.tryOnline(() => this.api.markExit(data))
         if (r.ok) return { queued: false }
         await this.queue.enqueue({ clientRequestId, kind: 'markExit', data, label: `Exit · ${label}` })

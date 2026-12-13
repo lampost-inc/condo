@@ -218,9 +218,12 @@ export class GateApi {
         return d.insideNow
     }
 
-    async markExit (entryLogId: ID, gateId: ID): Promise<EntryLog> {
+    /** Contract 1.1: a repeated clientRequestId returns the same EntryLog unchanged. */
+    async markExit (entryLogId: ID, gateId: ID, clientRequestId?: string): Promise<EntryLog> {
+        const data: Record<string, unknown> = { entryLogId, gateId }
+        if (clientRequestId) data.clientRequestId = clientRequestId
         const d = await this.client.request<{ markExit: EntryLog }>(
-            `mutation ($data: MarkExitInput!) { markExit(data: $data) { ${ENTRY} } }`, { data: { entryLogId, gateId } })
+            `mutation ($data: MarkExitInput!) { markExit(data: $data) { ${ENTRY} } }`, { data })
         return d.markExit
     }
 

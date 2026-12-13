@@ -33,8 +33,8 @@ export interface GuardApi {
         gateId: string, hostLocationId: string, courier?: string | null, note?: string | null,
         photo?: UploadFile | null, visitId?: string | null, clientRequestId: string,
     }): Promise<Delivery>
-    /** Contract v1's MarkExitInput has no clientRequestId; marking an exit twice is a no-op on the server. */
-    markExit (data: { entryLogId: string, gateId: string }): Promise<EntryLog>
+    /** Contract 1.1: replaying the same clientRequestId returns the same EntryLog. */
+    markExit (data: { entryLogId: string, gateId: string, clientRequestId: string }): Promise<EntryLog>
     gateVisits (gateId: string, since: string): Promise<Visit[]>
     visit (id: string): Promise<Visit | null>
     deliveriesAtGate (gateId: string): Promise<Delivery[]>
@@ -54,7 +54,7 @@ export function guardApiFrom (api: GateApi): GuardApi {
         createVisitRequest: (data) => api.createVisitRequest(data as any) as Promise<any>,
         cancelVisitRequest: (visitId) => api.cancelVisitRequest(visitId) as Promise<any>,
         logDelivery: (data) => api.logDelivery(data as any) as Promise<any>,
-        markExit: ({ entryLogId, gateId }) => api.markExit(entryLogId, gateId) as Promise<any>,
+        markExit: ({ entryLogId, gateId, clientRequestId }) => api.markExit(entryLogId, gateId, clientRequestId) as Promise<any>,
         gateVisits: (gateId, since) => api.visits({ gateId, since }) as Promise<any>,
         visit: (id) => api.visit(id) as Promise<any>,
         deliveriesAtGate: (gateId) => api.deliveries({ gateId, statusIn: ['at_gate'] }) as Promise<any>,
