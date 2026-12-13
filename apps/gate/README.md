@@ -1,85 +1,89 @@
-# gate quick start
+# Gate service (`@app/gate`)
 
+The visitor-management service of the society / factory app: visitor approval, guest passes,
+daily help (contract workers), parcels, the inside list and the guard's offline snapshot.
+A Keystone 5 + Next app built from Condo's mini-app template. Contract: `contracts/schema.graphql`,
+`contracts/events.md`. Plan: `docs/plan/society-build.md`.
+
+## Run
+
+```bash
+export PATH=/home/claude/tools/bin:$PATH          # node 24 + yarn 4.17 in the build workspace
+cp apps/gate/.env.example apps/gate/.env           # then fill DATABASE_URL, COOKIE_SECRET, GATE_JWT_SECRET, DATA_ENCRYPTION_*
+createdb local-gate
+yarn workspace @app/gate migrate
+yarn workspace @app/gate dev                       # API on SERVER_URL (local: http://localhost:4040)
+yarn workspace @app/gate worker                    # escalation, pass clean-up, attendance summaries
 ```
 
-export DATABASE_NAME="gate"
-export SERVICE_LOCAL_PORT='3001'
+Endpoints:
 
-# create .env file!
+| Path | What |
+| --- | --- |
+| `POST /admin/api` | The gate GraphQL API (Keystone). Mobile apps and tests use this. |
+| `GET /ws` | Live events (WebSocket, see `domains/gate/realtime/README.md`). |
+| `POST /graphql` | Stitched gate + Condo schema for the Next pages. |
+| `/admin/*` | Staff admin pages (site admins). |
 
-cat > .env << ENDOFFILE
-DATABASE_URL=postgresql://postgres:postgres@127.0.0.1/${DATABASE_NAME}
-NODE_ENV=development
-DISABLE_LOGGING=true
-COOKIE_SECRET=random
-SERVER_URL=http://localhost:${SERVICE_LOCAL_PORT}
-TESTS_FAKE_CLIENT_MODE=true
+Auth: `Authorization: Bearer <token>` where the token comes from `authenticateWithCondoToken`
+(resident, with a Condo token) or `guardDutyLogin` (shared guard phone, gate PIN). It is one
+HS256 JWT (`GATE_JWT_SECRET`) in the realtime module's format, valid for the WebSocket too; it
+carries the Keystone session so the GraphQL API accepts it (`utils/serverSchema/tokens.js`).
+Staff can also sign in with email + password (`authenticateUserWithPassword`).
 
-# production docker deploy envs!
-DOCKER_FILE_INSTALL_COMMAND=python3 -m pip install 'psycopg2-binary>=2.8.5' && python3 -m pip install 'Django>=3.0.6'
-DOCKER_FILE_BUILD_COMMAND=echo yarn workspace @app/gate build
-DOCKER_COMPOSE_APP_IMAGE_TAG=gate
-DOCKER_COMPOSE_START_APP_COMMAND=yarn workspace @app/gate start
-DOCKER_COMPOSE_DATABASE_URL=postgresql://postgres:postgres@postgresdb/main
-DOCKER_COMPOSE_COOKIE_SECRET=random
-DOCKER_COMPOSE_SERVER_URL=http://localhost:3003
-ENDOFFILE
+## Seed
 
-# up database on default port
-docker-compose up -d postgresdb redis
-
-# create database if not exists
-docker exec condo_postgresdb_1 bash -c "su postgres -c \"createdb ${DATABASE_NAME}\""
-
-# install dependencies and link yarn workspaces
-yarn
-
-# build first image!
-bash ./bin/warm-docker-cache
-docker-compose build
-
-# prepare the application using the prepare script
-node ./bin/prepare.js
-
-# run dev server!
-yarn workspace @app/gate dev
+```bash
+node apps/gate/bin/seed.js all        # or: society | factory
+node apps/gate/bin/create-site.js '{"name":"...","siteType":"society","adminEmail":"manager@example.com"}'
 ```
 
-# postgres schema migration
+`seed.js society`: 1 society, 2 gates with PINs, 40 flats in 2 towers, 2–3 residents per flat,
+6 daily help, a site admin and a demo resident with email + password.
+`seed.js factory`: 1 plant, 2 gates, 6 departments with 10 employees each (one head per
+department, asked last), 10 contract workers with permits, a site admin and a demo employee.
+Credentials and PINs are printed once. `create-site.js` (support only) creates a site, its first
+gate + PIN, and its first SiteAdmin.
 
-```
-# create migration script at migrations/20201212124723-00xx_name.js
-docker-compose run app yarn workspace @app/gate makemigrations
+## Test
 
-# migrate current DB to new schema
-docker-compose run app yarn workspace @app/gate migrate
-
-# if you needed to rollback applyed migration
-docker-compose run app yarn workspace @app/gate kmigrator down
-```
-
-# typescript GraphQL types
-
-```
-# create ./schema.d.ts file with all GQL types
-yarn workspace @app/gate maketypes
+```bash
+cd apps/gate
+TESTS_FAKE_CLIENT_MODE=true npx jest                      # all projects
+TESTS_FAKE_CLIENT_MODE=true npx jest --selectProjects schema   # Keystone schema tests (database)
+npx jest --selectProjects main admin                      # unit specs (realtime, push, tasks, admin helpers)
 ```
 
-# project structure
+Schema tests run against `DATABASE_URL` with the real app in-process. They need an admin user:
+`DEFAULT_TEST_ADMIN_IDENTITY` / `DEFAULT_TEST_ADMIN_SECRET` in `.env`, created with
+`node bin/create-user.js <email> '{"password":"...","isAdmin":true}'`.
 
-We use Domain Driven Design to distribute logic into the domain folders.
-Read details [here](./domains/README.md).
+## Layout
 
-Main folders:
- - `./<domain>/constants` -- contains various constants. Used on the client and server side
- - `./<domain>/gql` -- contains all GraphQL queries. Used on the server and client side
- - `./<domain>/components` -- contains react components. Used on the client side
- - `./<domain>/schema` -- keystone.js based domain models. The GQL API is formed based on these models. Used on the server side
- - `./<domain>/access` -- contains keystone.js access check logic. Used on the server side
- - `./<domain>/utils` -- some utilities functions for the client and server side
- - `./<domain>/utils/clientSchema` -- client side domain logic utilities
- - `./<domain>/utils/serverSchema` -- server side domain logic utilities
- - `./<domain>/utils/testSchema` -- server side test used domain logic utilities
- - `/lang` -- translations. Used on the client and server side
- - `/pages` -- next.js pages. Used on the client side
- - `/public` -- next.js static files like design images, icons
+| Path | Owner | What |
+| --- | --- | --- |
+| `domains/gate/schema/*.js` | W1 | Models (Site, Gate, GuardDevice, GuardPin, HostLocation, Host, Visit, Pass, RegularVisitor, Attendance, Delivery, EntryLog, PushDevice, SiteAdmin) and services |
+| `domains/gate/access/` | W1 | Access rules, all built on `rules.js` + `utils/serverSchema/scope.js` |
+| `domains/gate/utils/` | W1 | Business logic (`serverSchema/gate.js`), codes and hashes, terms, Condo adapter, integrations shim |
+| `domains/gate/realtime`, `tasks`, `push` | W2 | WebSocket + Redis, escalation and cron tasks, FCM/APNs |
+| `pages/admin`, `domains/gate/components/admin`, `domains/gate/hooks/admin` | W7 | Admin screens |
+
+## Where this differs from contracts/schema.graphql v1
+
+- List queries and generic CRUD are Keystone's: `allVisits(where: VisitWhereInput)` etc. take
+  Keystone's richer where inputs. `allHostLocations(siteId, search)` from the contract is
+  `allHostLocations(where: { site: { id }, name_contains_i: search }, first)`.
+- `createRegularVisitor` / `updateRegularVisitor` are Keystone's generated mutations:
+  `data: { dv: 1, sender: { dv: 1, fingerprint }, site: { connect: { id } }, hostLocations: { connect: [{ id }] }, name, role, ... }`.
+  `accessCode` and `qrToken` are generated. Every generated mutation needs `dv` and `sender`.
+- Enum types are Keystone's names (`VisitStatusType`, `VisitPurposeType`, `PassKindType`, ...);
+  values match the contract. Date-times are ISO strings. `Pass.recurrence` and
+  `OfflinePass.recurrence` are JSON with the contract's shape.
+- `hostsForLocation` returns `[HostContact!]!` (`id name phone escalationOrder receivesApprovals isLocationHead`),
+  not full Host rows: guards get `phone` only once a visit there escalated past level 1 or
+  ended `no_response` in the last 30 minutes.
+- Guards can't read `Host.phone`, `Pass.code/qrToken`, `RegularVisitor.accessCode/qrToken` or
+  `Delivery.collectionOtp` through the list API (selecting them returns an access error).
+- `File` is Keystone's file type (`photo { publicUrl }`).
+- Extra fields: `Site.isAdministeredByMe`, `EntryLog.site`, `EntryLog.exitClientRequestId`,
+  `Delivery.clientRequestId`, `User.phone`, `User.condoUserId`.
