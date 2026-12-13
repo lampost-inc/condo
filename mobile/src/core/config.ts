@@ -11,11 +11,11 @@ const extra = (Constants.expoConfig?.extra ?? {}) as {
 export const APP_VARIANT: AppVariant = extra.appVariant === 'guard' ? 'guard' : 'resident'
 
 /** Gate service GraphQL endpoint. Default: the mock server in contracts/mock-server. */
-export const GATE_URL: string = process.env.EXPO_PUBLIC_GATE_URL || 'http://localhost:4100/graphql'
+export const GATE_URL: string = process.env.EXPO_PUBLIC_GATE_URL || 'http://localhost:4100/admin/api'
 
 /** Live events endpoint (contracts/events.md). Derived from GATE_URL unless set. */
 export const GATE_WS_URL: string = process.env.EXPO_PUBLIC_GATE_WS_URL
-    || GATE_URL.replace(/^http/, 'ws').replace(/\/graphql\/?$/, '/ws')
+    || GATE_URL.replace(/^http/, 'ws').replace(/\/(graphql|admin\/api)\/?$/, '/ws')
 
 /** Condo's GraphQL API (tickets, notices, real phone sign-in). Empty = use the marked mock data. */
 export const CONDO_URL: string = process.env.EXPO_PUBLIC_CONDO_URL || ''

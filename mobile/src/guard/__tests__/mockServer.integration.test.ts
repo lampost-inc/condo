@@ -13,7 +13,7 @@ import { guardApiFrom } from '../api'
 import { GuardOffline } from '../offline/controller'
 import { checkRegularVisitorOffline } from '../offline/verifier'
 
-const URL = process.env.GATE_MOCK_URL || 'http://localhost:4100/graphql'
+const URL = process.env.GATE_MOCK_URL || 'http://localhost:4100/admin/api'
 
 // jest-expo replaces global fetch with a stub, so talk HTTP directly (JSON only).
 const nodeFetch = ((url: string, init: { method?: string, headers?: Record<string, string>, body?: string }) => new Promise((resolve, reject) => {

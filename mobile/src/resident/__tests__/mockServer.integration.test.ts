@@ -13,8 +13,8 @@ import { LiveClient } from '../../core/live'
 import { CONTRACT_VERSION } from '../../core/types'
 import { localIso, today } from '../invite'
 
-const URL = process.env.MOCK_GATE_URL || 'http://localhost:4100/graphql'
-const BASE = URL.replace(/\/graphql$/, '')
+const URL = process.env.MOCK_GATE_URL || 'http://localhost:4100/admin/api'
+const BASE = URL.replace(/\/(graphql|admin\/api)$/, '')
 
 // jest-expo's setup replaces global fetch with a mock, so talk HTTP directly.
 function nodeFetch (url: string, init: { method?: string, headers?: Record<string, string>, body?: string } = {}): Promise<Response> {
@@ -139,7 +139,7 @@ describe(`resident flows against the mock server (contract v${CONTRACT_VERSION})
         token = auth.token
         const hl = auth.me.hosts[0].hostLocation.id
 
-        const live = new LiveClient({ url: URL.replace(/^http/, 'ws').replace(/\/graphql$/, '/ws'), getToken: () => token, WebSocketImpl: WS })
+        const live = new LiveClient({ url: URL.replace(/^http/, 'ws').replace(/\/(graphql|admin\/api)$/, '/ws'), getToken: () => token, WebSocketImpl: WS })
         const ready = new Promise<void>(resolve => live.onStatus(st => { if (st === 'ready') resolve() }))
         const created = new Promise<{ visitorName: string, status: string }>(resolve => live.on('visit.created', e => resolve(e.data as never)))
         live.start()

@@ -68,6 +68,16 @@ export interface Host {
     isLocationHead: boolean
 }
 
+/** Contract 2.0: what hostsForLocation returns. Guards get `phone` only after escalation. */
+export interface HostContact {
+    id: ID
+    name: string
+    phone?: string | null
+    escalationOrder: number
+    receivesApprovals: boolean
+    isLocationHead: boolean
+}
+
 export interface Visit {
     id: ID
     gate: Pick<Gate, 'id' | 'name'>
