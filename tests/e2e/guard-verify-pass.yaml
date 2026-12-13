@@ -2,8 +2,6 @@
 appId: ${APP_ID}
 ---
 - runScript:
-    file: scripts/gql.js
-- runScript:
     file: scripts/create-pass.js
 - runFlow: guard-login.yaml
 - tapOn:

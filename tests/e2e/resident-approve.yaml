@@ -14,8 +14,6 @@ appId: ${APP_ID}
 - tapOn:
     id: auth.submit
 - runScript:
-    file: scripts/gql.js
-- runScript:
     file: scripts/create-pending-visit.js
 - extendedWaitUntil:
     visible:

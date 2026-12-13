@@ -14,7 +14,7 @@ maestro test -e APP_ID=<resident app id> -e GATE_URL=http://10.0.2.2:4100 tests/
 ```
 
 Setup steps that need data (a pending visit, a pass to verify) are done through the API with
-`runScript` (`scripts/*.js`), so each flow is independent and needs only one phone. The
+`runScript` (`scripts/*.js`, each self-contained), so each flow is independent and needs only one phone. The
 cross-phone check (guard sends, resident approves on another phone, guard sees it within
 3 s) is gate G3 and is done by hand on two real devices.
 
