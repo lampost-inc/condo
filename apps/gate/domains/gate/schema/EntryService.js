@@ -16,7 +16,7 @@ const SNAPSHOT_OP = { query: 'offlineSnapshot' }
 
 const EntryService = new GQLCustomSchema('EntryService', {
     types: [
-        { access: true, type: 'input MarkExitInput { entryLogId: ID!, gateId: ID! }' },
+        { access: true, type: 'input MarkExitInput { entryLogId: ID!, gateId: ID!, clientRequestId: String }' },
         { access: true, type: 'type OfflinePass { passId: ID!, codeHash: String!, qrHash: String!, visitorName: String!, hostLocationId: ID!, validFrom: String!, validTo: String!, recurrence: JSON, usesLeft: Int }' },
         { access: true, type: 'type OfflineRegularVisitor { regularVisitorId: ID!, codeHash: String!, qrHash: String!, name: String!, role: String!, hostLocationIds: [ID!]!, permitExpiresOn: String }' },
         { access: true, type: 'type OfflineSnapshot { gate: Gate!, generatedAt: String!, validUntil: String!, passes: [OfflinePass!]!, regularVisitors: [OfflineRegularVisitor!]!, hostLocations: [HostLocation!]! }' },
@@ -105,9 +105,11 @@ const EntryService = new GQLCustomSchema('EntryService', {
                 const entry = await getLive('EntryLog', data.entryLogId)
                 if (!entry || entry.site !== site.id) throw notFound(context, EXIT_OP, 'EntryLog', ['data', 'entryLogId'])
                 if (entry.outAt) {
+                    // the same request replayed by an offline queue gets the same row back, unchanged
+                    if (data.clientRequestId && entry.exitClientRequestId === data.clientRequestId) return entry
                     throw gateError(context, { ...EXIT_OP, type: ERROR_TYPES.ALREADY_CLOSED, message: 'Already marked as exited' })
                 }
-                return await closeEntry(context, entry, data.gateId)
+                return await closeEntry(context, entry, data.gateId, data.clientRequestId)
             },
         },
     ],

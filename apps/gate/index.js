@@ -21,7 +21,8 @@ const apps = () => [
     new HealthCheck({ checks: [getPostgresHealthCheck(), getRedisHealthCheck()] }),
     new RealtimeMiddleware(),
     new StitchSchemaMiddleware({ apiUrl: '/graphql' }),
-    new CondoOIDCMiddleware(),
+    // Condo staff sign-in for the admin screens; only when this app is registered in Condo (bin/prepare.js)
+    ...(conf.OIDC_CONDO_CLIENT_CONFIG ? [new CondoOIDCMiddleware()] : []),
 ]
 
 const tasks = () => [require('@gate/domains/gate/tasks')]

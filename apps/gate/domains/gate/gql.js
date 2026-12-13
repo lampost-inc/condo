@@ -25,19 +25,19 @@ const HostLocation = generateGqlQueries('HostLocation', HOST_LOCATION_FIELDS)
 const HOST_FIELDS = `{ site { id } hostLocation { id } user { id } name phone condoUserId escalationOrder receivesApprovals isLocationHead ${COMMON_FIELDS} }`
 const Host = generateGqlQueries('Host', HOST_FIELDS)
 
-const VISIT_FIELDS = `{ gate { id } hostLocation { id } visitorName visitorPhone photo purpose note status escalationLevel nextEscalationAt decidedBy { id } decidedAt createdByDevice { id } pass { id } clientRequestId ${COMMON_FIELDS} }`
+const VISIT_FIELDS = `{ gate { id } hostLocation { id } visitorName visitorPhone photo { publicUrl } purpose note status escalationLevel nextEscalationAt decidedBy { id } decidedAt createdByDevice { id } pass { id } clientRequestId ${COMMON_FIELDS} }`
 const Visit = generateGqlQueries('Visit', VISIT_FIELDS)
 
 const PASS_FIELDS = `{ hostLocation { id } issuedBy { id } visitorName visitorPhone kind code qrToken validFrom validTo recurrence maxUses uses isRevoked ${COMMON_FIELDS} }`
 const Pass = generateGqlQueries('Pass', PASS_FIELDS)
 
-const REGULAR_VISITOR_FIELDS = `{ site { id } name phone photo role accessCode qrToken permitExpiresOn entryAlertsEnabled isActive ${COMMON_FIELDS} }`
+const REGULAR_VISITOR_FIELDS = `{ site { id } name phone photo { publicUrl } role hostLocations { id } accessCode qrToken permitExpiresOn entryAlertsEnabled isActive isInside ${COMMON_FIELDS} }`
 const RegularVisitor = generateGqlQueries('RegularVisitor', REGULAR_VISITOR_FIELDS)
 
 const ATTENDANCE_FIELDS = `{ regularVisitor { id } gate { id } inAt outAt ${COMMON_FIELDS} }`
 const Attendance = generateGqlQueries('Attendance', ATTENDANCE_FIELDS)
 
-const DELIVERY_FIELDS = `{ hostLocation { id } gate { id } courier note photo status visit { id } receivedAt collectedAt collectionOtp ${COMMON_FIELDS} }`
+const DELIVERY_FIELDS = `{ hostLocation { id } gate { id } courier note photo { publicUrl } status visit { id } receivedAt collectedAt collectionOtp clientRequestId ${COMMON_FIELDS} }`
 const Delivery = generateGqlQueries('Delivery', DELIVERY_FIELDS)
 
 const ENTRY_LOG_FIELDS = `{ gate { id } kind sourceId personName hostLocation { id } inAt outAt exitGate { id } site { id } ${COMMON_FIELDS} }`
@@ -46,11 +46,86 @@ const EntryLog = generateGqlQueries('EntryLog', ENTRY_LOG_FIELDS)
 const PUSH_DEVICE_FIELDS = `{ user { id } token platform app ${COMMON_FIELDS} }`
 const PushDevice = generateGqlQueries('PushDevice', PUSH_DEVICE_FIELDS)
 
-const GUARD_PIN_FIELDS = `{ gate { id } pinHash label ${COMMON_FIELDS} }`
+const GUARD_PIN_FIELDS = `{ gate { id } label ${COMMON_FIELDS} }`
 const GuardPin = generateGqlQueries('GuardPin', GUARD_PIN_FIELDS)
 
 const SITE_ADMIN_FIELDS = `{ site { id } user { id } ${COMMON_FIELDS} }`
 const SiteAdmin = generateGqlQueries('SiteAdmin', SITE_ADMIN_FIELDS)
+
+const ME_FIELDS = '{ role name phone hosts { id hostLocation { id } site { id } } guardDevice { id gate { id } } site { id siteType } }'
+const AUTHENTICATE_WITH_CONDO_TOKEN_MUTATION = gql`
+    mutation authenticateWithCondoToken ($data: AuthenticateWithCondoTokenInput!) { result: authenticateWithCondoToken(data: $data) { token me ${ME_FIELDS} } }
+`
+const GUARD_DUTY_LOGIN_MUTATION = gql`
+    mutation guardDutyLogin ($data: GuardDutyLoginInput!) { result: guardDutyLogin(data: $data) { token me ${ME_FIELDS} } }
+`
+const REGISTER_PUSH_DEVICE_MUTATION = gql`
+    mutation registerPushDevice ($data: RegisterPushDeviceInput!) { result: registerPushDevice(data: $data) { id token platform app user { id } } }
+`
+const ME_QUERY = gql`
+    query me { result: me ${ME_FIELDS} }
+`
+
+const VISIT_RESULT_FIELDS = '{ id status escalationLevel nextEscalationAt visitorName purpose clientRequestId decidedBy { id } decidedAt gate { id } hostLocation { id } pass { id } }'
+const CREATE_VISIT_REQUEST_MUTATION = gql`
+    mutation createVisitRequest ($data: CreateVisitRequestInput!) { result: createVisitRequest(data: $data) ${VISIT_RESULT_FIELDS} }
+`
+const DECIDE_VISIT_REQUEST_MUTATION = gql`
+    mutation decideVisitRequest ($data: DecideVisitRequestInput!) { result: decideVisitRequest(data: $data) ${VISIT_RESULT_FIELDS} }
+`
+const CANCEL_VISIT_REQUEST_MUTATION = gql`
+    mutation cancelVisitRequest ($data: CancelVisitRequestInput!) { result: cancelVisitRequest(data: $data) ${VISIT_RESULT_FIELDS} }
+`
+const HOSTS_FOR_LOCATION_QUERY = gql`
+    query hostsForLocation ($hostLocationId: ID!) { result: hostsForLocation(hostLocationId: $hostLocationId) { id name phone escalationOrder receivesApprovals isLocationHead } }
+`
+
+const PASS_RESULT_FIELDS = '{ id kind code qrToken validFrom validTo recurrence maxUses uses isRevoked shareText visitorName hostLocation { id } issuedBy { id } }'
+const PASS_GUARD_FIELDS = '{ id kind validFrom validTo maxUses uses isRevoked visitorName hostLocation { id } }'
+const CREATE_GUEST_PASS_MUTATION = gql`
+    mutation createGuestPass ($data: CreateGuestPassInput!) { result: createGuestPass(data: $data) ${PASS_RESULT_FIELDS} }
+`
+const REVOKE_GUEST_PASS_MUTATION = gql`
+    mutation revokeGuestPass ($data: RevokeGuestPassInput!) { result: revokeGuestPass(data: $data) ${PASS_RESULT_FIELDS} }
+`
+const VERIFY_PASS_MUTATION = gql`
+    mutation verifyPass ($data: VerifyPassInput!) { result: verifyPass(data: $data) { ok reason pass ${PASS_GUARD_FIELDS} entryLog { id kind sourceId personName outAt } } }
+`
+
+const CHECK_IN_FIELDS = '{ ok reason attendance { id inAt outAt gate { id } } regularVisitor { id name isInside } }'
+const CHECK_IN_REGULAR_VISITOR_MUTATION = gql`
+    mutation checkInRegularVisitor ($data: RegularVisitorCodeInput!) { result: checkInRegularVisitor(data: $data) ${CHECK_IN_FIELDS} }
+`
+const CHECK_OUT_REGULAR_VISITOR_MUTATION = gql`
+    mutation checkOutRegularVisitor ($data: RegularVisitorCodeInput!) { result: checkOutRegularVisitor(data: $data) ${CHECK_IN_FIELDS} }
+`
+const ATTENDANCE_MONTH_QUERY = gql`
+    query attendanceMonth ($regularVisitorId: ID!, $month: String!) { result: attendanceMonth(regularVisitorId: $regularVisitorId, month: $month) { month daysPresent days { date inAt outAt minutes } regularVisitor { id } } }
+`
+
+const DELIVERY_GUARD_FIELDS = '{ id status courier receivedAt collectedAt hostLocation { id } gate { id } visit { id } }'
+const LOG_DELIVERY_MUTATION = gql`
+    mutation logDelivery ($data: LogDeliveryInput!) { result: logDelivery(data: $data) ${DELIVERY_GUARD_FIELDS} }
+`
+const COLLECT_DELIVERY_MUTATION = gql`
+    mutation collectDelivery ($data: CollectDeliveryInput!) { result: collectDelivery(data: $data) ${DELIVERY_GUARD_FIELDS} }
+`
+
+const ENTRY_FIELDS = '{ id kind sourceId personName inAt outAt hostLocation { id } exitGate { id } }'
+const MARK_EXIT_MUTATION = gql`
+    mutation markExit ($data: MarkExitInput!) { result: markExit(data: $data) ${ENTRY_FIELDS} }
+`
+const INSIDE_NOW_QUERY = gql`
+    query insideNow ($gateId: ID!) { result: insideNow(gateId: $gateId) ${ENTRY_FIELDS} }
+`
+const OFFLINE_SNAPSHOT_QUERY = gql`
+    query offlineSnapshot ($gateId: ID!) { result: offlineSnapshot(gateId: $gateId) {
+        gate { id } generatedAt validUntil
+        passes { passId codeHash qrHash visitorName hostLocationId validFrom validTo recurrence usesLeft }
+        regularVisitors { regularVisitorId codeHash qrHash name role hostLocationIds permitExpiresOn }
+        hostLocations { id name }
+    } }
+`
 
 /* AUTOGENERATE MARKER <CONST> */
 
@@ -69,5 +144,24 @@ module.exports = {
     PushDevice,
     GuardPin,
     SiteAdmin,
+    AUTHENTICATE_WITH_CONDO_TOKEN_MUTATION,
+    GUARD_DUTY_LOGIN_MUTATION,
+    REGISTER_PUSH_DEVICE_MUTATION,
+    ME_QUERY,
+    CREATE_VISIT_REQUEST_MUTATION,
+    DECIDE_VISIT_REQUEST_MUTATION,
+    CANCEL_VISIT_REQUEST_MUTATION,
+    HOSTS_FOR_LOCATION_QUERY,
+    CREATE_GUEST_PASS_MUTATION,
+    REVOKE_GUEST_PASS_MUTATION,
+    VERIFY_PASS_MUTATION,
+    CHECK_IN_REGULAR_VISITOR_MUTATION,
+    CHECK_OUT_REGULAR_VISITOR_MUTATION,
+    ATTENDANCE_MONTH_QUERY,
+    LOG_DELIVERY_MUTATION,
+    COLLECT_DELIVERY_MUTATION,
+    MARK_EXIT_MUTATION,
+    INSIDE_NOW_QUERY,
+    OFFLINE_SNAPSHOT_QUERY,
 /* AUTOGENERATE MARKER <EXPORTS> */
 }

@@ -14,6 +14,15 @@ const { getById } = require('@open-condo/keystone/schema')
 
 const { getUserScope, isGuardOnly } = require('@gate/domains/gate/utils/serverSchema/scope')
 
+/**
+ * The signed-in user. Login mutations (authenticateWithCondoToken, guardDutyLogin) start the
+ * session mid-request and put the user on the context, so the nested `me` they return is read
+ * with the new user's rights rather than as anonymous.
+ */
+function authedUser ({ authentication, context }) {
+    return (authentication && authentication.item) || (context && context.__gateSessionUser) || null
+}
+
 function siteFilter (sitePath, siteIds) {
     if (!siteIds || siteIds.length === 0) return null
     if (sitePath === 'id') return { id_in: siteIds }
@@ -57,7 +66,9 @@ const siteOf = {
 }
 
 function makeRules ({ sitePath, hostFilter = null, guardRead = true, siteOfInput = null, hostCanManage = null }) {
-    async function canRead ({ authentication: { item: user }, context }) {
+    async function canRead (args) {
+        const { context } = args
+        const user = authedUser(args)
         if (!user) return throwAuthenticationError()
         if (user.deletedAt) return false
         const scope = await getUserScope(user, context)
@@ -70,7 +81,9 @@ function makeRules ({ sitePath, hostFilter = null, guardRead = true, siteOfInput
         ])
     }
 
-    async function canManage ({ authentication: { item: user }, context, operation, originalInput }) {
+    async function canManage (args) {
+        const { context, operation, originalInput } = args
+        const user = authedUser(args)
         if (!user) return throwAuthenticationError()
         if (user.deletedAt) return false
         const scope = await getUserScope(user, context)
@@ -98,13 +111,16 @@ function makeRules ({ sitePath, hostFilter = null, guardRead = true, siteOfInput
 }
 
 /** Field rule: hidden from guards (they get these values only through services). */
-async function canReadUnlessGuard ({ authentication: { item: user }, context }) {
+async function canReadUnlessGuard (args) {
+    const { context } = args
+    const user = authedUser(args)
     if (!user || user.deletedAt) return false
     const scope = await getUserScope(user, context)
     return !isGuardOnly(scope)
 }
 
 module.exports = {
+    authedUser,
     makeRules,
     siteOf,
     siteFilter,

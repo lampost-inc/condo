@@ -7,6 +7,7 @@ const { throwAuthenticationError } = require('@open-condo/keystone/apolloErrorFo
 async function canReadUsers ({ authentication: { item: user } }) {
     if (!user) return throwAuthenticationError()
     if (user.deletedAt) return false
+    if (user.isAdmin || user.isSupport) return {}
 
     return { id: user.id }
 }

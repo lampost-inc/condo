@@ -17,6 +17,8 @@ const CREATE_OP = { mutation: 'createVisitRequest' }
 const DECIDE_OP = { mutation: 'decideVisitRequest' }
 const CANCEL_OP = { mutation: 'cancelVisitRequest' }
 const HOSTS_OP = { query: 'hostsForLocation' }
+// how long after a no_response the guard still sees phones to call
+const NO_RESPONSE_CALL_WINDOW_MS = 30 * 60 * 1000
 
 const VisitService = new GQLCustomSchema('VisitService', {
     types: [
@@ -24,12 +26,13 @@ const VisitService = new GQLCustomSchema('VisitService', {
         { access: true, type: 'input CreateVisitRequestInput { gateId: ID!, hostLocationId: ID!, visitorName: String!, visitorPhone: String, purpose: VisitPurposeType!, note: String, photo: Upload, clientRequestId: String }' },
         { access: true, type: 'input DecideVisitRequestInput { visitId: ID!, decision: VisitDecision! }' },
         { access: true, type: 'input CancelVisitRequestInput { visitId: ID! }' },
+        { access: true, type: 'type HostContact { id: ID!, name: String!, phone: String, escalationOrder: Int!, receivesApprovals: Boolean!, isLocationHead: Boolean! }' },
     ],
     queries: [
         {
             access: true,
-            schema: 'hostsForLocation(hostLocationId: ID!): [Host!]!',
-            doc: { summary: 'Hosts of a location for the guard screen. Phones are filled only while a visit there has escalated past level 1' },
+            schema: 'hostsForLocation(hostLocationId: ID!): [HostContact!]!',
+            doc: { summary: 'Hosts of a location, in escalation order. Guards get phones only once a visit there escalated past level 1 or ended no_response in the last 30 minutes' },
             resolver: async (parent, { hostLocationId }, context) => {
                 const user = context.authedItem
                 if (!user) throw forbidden(context, HOSTS_OP, 'Sign in first')
@@ -41,13 +44,25 @@ const VisitService = new GQLCustomSchema('VisitService', {
                 if (!allowed) throw forbidden(context, HOSTS_OP)
                 const hosts = (await find('Host', { hostLocation: { id: location.id }, deletedAt: null }))
                     .sort((a, b) => (a.escalationOrder || 1) - (b.escalationOrder || 1))
-                const isGuard = scope.guardSiteIds.includes(location.site) && !scope.isAdmin && !scope.adminSiteIds.includes(location.site)
-                if (!isGuard) return hosts
-                const escalated = await find('Visit', {
-                    hostLocation: { id: location.id }, status: VISIT_STATUS.PENDING, escalationLevel_gt: 1, deletedAt: null,
+                const toContact = (h, showPhone) => ({
+                    id: h.id,
+                    name: h.name,
+                    phone: showPhone ? (h.phone || null) : null,
+                    escalationOrder: h.escalationOrder || 1,
+                    receivesApprovals: Boolean(h.receivesApprovals),
+                    isLocationHead: Boolean(h.isLocationHead),
                 })
-                // phone is a field the guard can't read through the list API; this service decides
-                return hosts.map(h => ({ ...h, phone: escalated.length ? h.phone : null }))
+                const isGuard = scope.guardSiteIds.includes(location.site) && !scope.isAdmin && !scope.adminSiteIds.includes(location.site)
+                if (!isGuard) return hosts.map(h => toContact(h, true))
+                // the guard may call once the host did not answer: escalated past level 1, or no_response lately
+                const recent = new Date(Date.now() - NO_RESPONSE_CALL_WINDOW_MS).toISOString()
+                const [escalatedPending, recentNoResponse] = await Promise.all([
+                    find('Visit', { hostLocation: { id: location.id }, status: VISIT_STATUS.PENDING, escalationLevel_gt: 1, deletedAt: null }),
+                    find('Visit', { hostLocation: { id: location.id }, status: VISIT_STATUS.NO_RESPONSE, updatedAt_gte: recent, deletedAt: null }),
+                ])
+                const escalated = [...escalatedPending, ...recentNoResponse]
+                // guards can't read Host.phone through the list API; this service decides
+                return hosts.map(h => toContact(h, escalated.length > 0))
             },
         },
     ],

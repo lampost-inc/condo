@@ -29,6 +29,7 @@ const EntryLog = new GQLListSchema('EntryLog', {
         },
         inAt: { schemaDoc: 'Entry time', type: 'DateTimeUtc', isRequired: true },
         outAt: { schemaDoc: 'Exit time', type: 'DateTimeUtc' },
+        exitClientRequestId: { schemaDoc: 'Idempotency key of the markExit call that closed this row', type: 'Text' },
         exitGate: {
             schemaDoc: 'Gate of exit',
             type: 'Relationship', ref: 'Gate',

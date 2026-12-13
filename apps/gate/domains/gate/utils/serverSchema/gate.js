@@ -193,10 +193,11 @@ async function createEntry (context, { site, gate, kind, sourceId, personName, h
     return entry
 }
 
-async function closeEntry (context, entry, exitGateId) {
+async function closeEntry (context, entry, exitGateId, clientRequestId = null) {
     await utils().EntryLog.update(context, entry.id, {
         ...DV_SENDER,
         outAt: new Date().toISOString(),
+        ...(clientRequestId ? { exitClientRequestId: clientRequestId } : {}),
         ...(exitGateId ? { exitGate: { connect: { id: exitGateId } } } : {}),
     })
     const closed = await getById('EntryLog', entry.id)

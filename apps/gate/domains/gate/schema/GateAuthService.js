@@ -35,6 +35,8 @@ async function issueTokenFor (context, user, me, provider, op) {
         throw gateError(context, { ...op, type: ERROR_TYPES.NO_SITE, message: 'This account is not linked to any site that uses the gate service yet' })
     }
     const sessionToken = await startSession(context, user, provider)
+    // the rest of this request (the nested `me` fields) is read as the signed-in user
+    context.__gateSessionUser = user
     return issueGateToken({
         sub: user.id,
         role: me.role,
