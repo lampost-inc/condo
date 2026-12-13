@@ -1,11 +1,7 @@
-# Guard app: dependencies requested from W4 (shell owner)
+# Guard app: native modules used
 
-Install with `npx expo install <name>` so versions match the Expo SDK.
-
-| Package | Why | Used in | Fallback until added |
-| --- | --- | --- | --- |
-| `expo-camera` | QR scanning for passes and daily-help codes (`CameraView` with `barcodeScannerSettings: { barcodeTypes: ['qr'] }`), and the visitor/parcel photo | `screens/ScanScreen.tsx`, `components/PhotoField.tsx` | Typed 6-digit code only; photos via `expo-image-picker` (camera) which is already installed |
-| `expo-file-system` (or `@react-native-async-storage/async-storage`) | Durable storage for the offline sync queue and the encrypted offline snapshot (too large for SecureStore) | `offline/storage.ts` | In-memory storage: works offline while the app stays open, lost on restart |
-
-`expo-secure-store` (installed) holds the snapshot encryption key.
-`app.config.ts` also needs the camera permission text for iOS (`NSCameraUsageDescription`) when `expo-camera` is added, via its config plugin.
+All are installed by the shell (W4): `expo-camera` (QR scanning), `expo-image-picker`
+(visitor and parcel photos), `expo-file-system` (offline queue and encrypted snapshot
+files), `expo-secure-store` (snapshot key, gate assignment, device ID).
+`app.config.ts` must carry the camera permission text (`expo-camera` config plugin,
+`NSCameraUsageDescription`) — check with W4 that it is there.

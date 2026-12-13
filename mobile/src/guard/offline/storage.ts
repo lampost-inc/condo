@@ -1,10 +1,8 @@
-// Storage backends for the guard's offline data.
-//
-// Metro resolves every require() at bundle time, so this file only imports modules
-// that are installed. Durable storage for the queue and snapshot needs expo-file-system
-// or AsyncStorage (see NEEDS.md); once the shell installs one, it passes an adapter to
-// configureGuardStorage(). Until then the queue lives in memory for the app's lifetime.
+// Storage backends for the guard's offline data: the sync queue and the encrypted
+// snapshot live in files in the app's document directory (expo-file-system); the
+// snapshot's key lives in the keystore (expo-secure-store).
 
+import { File, Paths } from 'expo-file-system'
 import * as SecureStore from 'expo-secure-store'
 
 import type { SecretStore } from './snapshotStore'
@@ -18,16 +16,31 @@ export function memoryStorage (): KeyValueStorage {
     }
 }
 
-let configured: KeyValueStorage | null = null
-
-/** Called by the shell with a durable key-value adapter (file system or AsyncStorage). */
-export function configureGuardStorage (storage: KeyValueStorage): void {
-    configured = storage
+/** One JSON file per key under the app's documents directory. */
+export function fileStorage (): KeyValueStorage {
+    const file = (k: string) => new File(Paths.document, `${k.replace(/[^a-z0-9._-]/gi, '_')}.json`)
+    return {
+        getItem: async (k) => {
+            const f = file(k)
+            return f.exists ? f.text() : null
+        },
+        setItem: async (k, v) => {
+            const f = file(k)
+            if (!f.exists) f.create()
+            await f.write(v)
+        },
+    }
 }
 
+/** Files when the platform has them (phones), memory otherwise (web, tests). */
 export function guardStorage (): { storage: KeyValueStorage, durable: boolean } {
-    if (configured) return { storage: configured, durable: true }
-    return { storage: memoryStorage(), durable: false }
+    try {
+        const probe = new File(Paths.document, 'guard.probe.json')
+        void probe.exists
+        return { storage: fileStorage(), durable: true }
+    } catch {
+        return { storage: memoryStorage(), durable: false }
+    }
 }
 
 /** The platform keystore (Keychain / Keystore) through expo-secure-store. */
