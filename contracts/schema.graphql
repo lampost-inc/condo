@@ -20,7 +20,7 @@
 #   Delivery      parcel | inbound delivery
 #   EntryLog      one audit row per entry (the "inside now" list)
 #
-# CONTRACT_VERSION = 1
+# CONTRACT_VERSION = 1.1  (1.1: MarkExitInput.clientRequestId; a repeated id returns the same EntryLog)
 
 scalar DateTime   # ISO 8601 with offset, e.g. 2026-12-14T09:30:00+05:30
 scalar Date       # YYYY-MM-DD
@@ -401,7 +401,7 @@ input LogDeliveryInput {
 
 input CollectDeliveryInput { deliveryId: ID! otp: String! }
 
-input MarkExitInput { entryLogId: ID! gateId: ID! }
+input MarkExitInput { entryLogId: ID! gateId: ID! clientRequestId: String }
 
 input AuthenticateWithCondoTokenInput {
   "Token from Condo's own sign-in (phone + SMS code) in the Resident app."
