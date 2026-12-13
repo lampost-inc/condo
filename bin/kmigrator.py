@@ -88,6 +88,9 @@ def to_classname(value):
     'ContentType_Test_body'
     """
     value = value.replace("public.", "").strip('_').lower()
+    # a table named after a Python keyword (e.g. "Pass") would produce `class pass(...)`
+    if keyword.iskeyword(value):
+        return value + '_model'
     return value
 
 
