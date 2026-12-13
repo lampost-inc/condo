@@ -1,0 +1,21 @@
+{
+  "name": "@society/condo-client",
+  "version": "0.0.0-development",
+  "private": true,
+  "description": "Typed Condo GraphQL client for the society Gate service and mobile apps (plain TypeScript + fetch)",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "react-native": "src/index.ts",
+  "source": "src/index.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest",
+    "smoke": "ts-node --transpile-only scripts/smoke.ts"
+  }
+}
