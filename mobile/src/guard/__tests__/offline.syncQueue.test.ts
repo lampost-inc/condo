@@ -1,4 +1,4 @@
-import { backoffMs, newClientRequestId, RetryableError, SyncQueue } from '../offline/syncQueue'
+import { backoffMs, isRetryable, newClientRequestId, RetryableError, SyncQueue } from '../offline/syncQueue'
 
 import type { KeyValueStorage, QueuedAction } from '../offline/syncQueue'
 
@@ -111,6 +111,14 @@ describe('SyncQueue', () => {
         await q.enqueue(act('a'))
         await q.flush(async () => undefined)
         expect(counts).toEqual([1, 0])
+    })
+
+    it('treats connection failures and 5xx as retryable, server rejections as final', () => {
+        const net = Object.assign(new Error('Network request failed'), { name: 'NetworkError' })
+        expect(isRetryable(net)).toBe(true)
+        expect(isRetryable(Object.assign(new Error('HTTP 503'), { name: 'GraphQLError', status: 503 }))).toBe(true)
+        expect(isRetryable(Object.assign(new Error('Pass already used'), { name: 'GraphQLError', status: 200 }))).toBe(false)
+        expect(isRetryable(new Error('boom'))).toBe(false)
     })
 
     it('makes unique v4-shaped ids', () => {

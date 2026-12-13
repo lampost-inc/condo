@@ -57,6 +57,7 @@ export function isRetryable (err: unknown): boolean {
     if (!err || typeof err !== 'object') return false
     const e = err as { retryable?: boolean, name?: string, message?: string, status?: number }
     if (e.retryable === true) return true
+    if (e.name === 'NetworkError') return true
     if (e.name === 'TypeError' && /network|fetch/i.test(e.message ?? '')) return true
     if (e.name === 'AbortError') return true
     if (typeof e.status === 'number' && (e.status >= 500 || e.status === 408 || e.status === 429)) return true
