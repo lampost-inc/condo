@@ -1,12 +1,14 @@
 // Sign-in: phone -> SMS code -> Condo token -> authenticateWithCondoToken (Gate session).
-// The Condo half comes from createCondoAuth(): real Condo sign-in once W3's client is
-// wired (EXPO_PUBLIC_CONDO_AUTH=1), otherwise the mock (code 000000) that matches the
-// mock server's demo accounts. Demo shortcuts sit underneath in mock mode.
+// The Condo half comes from createCondoAuth(): real Condo sign-in through
+// packages/condo-client when EXPO_PUBLIC_CONDO_URL is set, otherwise the mock (code
+// 000000) that matches the mock server. Demo shortcuts show only with
+// EXPO_PUBLIC_DEMO_LOGIN=true.
 
 import React, { useMemo, useState } from 'react'
 import { KeyboardAvoidingView, Platform } from 'react-native'
 
 import { createCondoAuth } from '../../core/condo'
+import { DEMO_LOGIN } from '../../core/config'
 import { errorMessage } from '../../core/gql/client'
 import { useSession } from '../../core/session'
 import { s } from '../../core/strings'
@@ -74,7 +76,7 @@ export function LoginScreen (): React.JSX.Element {
                     <Button title={actionToken ? s('login.verify') : s('login.sendCode')} onPress={submit}
                         loading={busy === 'submit'} disabled={!canSubmit || !!busy} testID='auth.submit' />
                 </Card>
-                {condoAuth.isMock ? (
+                {DEMO_LOGIN ? (
                     <Card>
                         <Text variant='heading'>{s('login.demoTitle')}</Text>
                         <Text variant='small' muted>{s('login.demoHint')} Demo SMS code: 000000.</Text>

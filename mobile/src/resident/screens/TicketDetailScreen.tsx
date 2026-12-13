@@ -1,5 +1,6 @@
 import { useRoute } from '@react-navigation/native'
 import React, { useState } from 'react'
+import { Image, ScrollView } from 'react-native'
 
 import { createCondoService } from '../../core/condo'
 import { formatDateTime } from '../../core/format'
@@ -13,7 +14,7 @@ import type { RouteProp } from '@react-navigation/native'
 export function TicketDetailScreen (): React.JSX.Element {
     const { ticketId } = useRoute<RouteProp<ResidentStack, 'TicketDetail'>>().params
     const condo = createCondoService()
-    const { data, reload } = useAsync(async () => (await condo.listTickets('')).find(t => t.id === ticketId) ?? null, [ticketId])
+    const { data, reload } = useAsync(() => condo.getTicket(ticketId), [ticketId])
     const [reply, setReply] = useState('')
     const [busy, setBusy] = useState(false)
     if (!data) return <Loading />
@@ -30,6 +31,11 @@ export function TicketDetailScreen (): React.JSX.Element {
             </Row>
             <Text muted>{data.category} · opened {formatDateTime(data.createdAt)}</Text>
             <Card><Text>{data.details}</Text></Card>
+            {data.photoUrls.length ? (
+                <ScrollView horizontal testID='resident.ticketDetail.photos'>
+                    {data.photoUrls.map(u => <Image key={u} source={{ uri: u }} style={{ width: 120, height: 120, borderRadius: 8, marginRight: 8 }} />)}
+                </ScrollView>
+            ) : null}
             {data.comments.map(c => (
                 <Card key={c.id} style={c.fromStaff ? undefined : { backgroundColor: '#E3F1EA' }}>
                     <Text variant='label' muted>{c.author} · {formatDateTime(c.createdAt)}</Text>

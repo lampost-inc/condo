@@ -50,6 +50,13 @@
     ],
     "setupFilesAfterEnv": [
       "./jest.setup.ts"
+    ],
+    "moduleNameMapper": {
+      "^@society/condo-client$": "<rootDir>/../packages/condo-client/src/index.ts"
+    },
+    "moduleDirectories": [
+      "node_modules",
+      "<rootDir>/node_modules"
     ]
   }
 }

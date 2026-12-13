@@ -8,7 +8,7 @@ two navigators than as one file-based route tree.
 ## Variant and config — `config.ts`
 - `APP_VARIANT` — `'resident' | 'guard'` (from `app.config.ts`, set with `APP_VARIANT=guard`).
 - `GATE_URL` (`EXPO_PUBLIC_GATE_URL`, default `http://localhost:4100/graphql`, the mock server), `GATE_WS_URL` (derived `/ws`).
-- `CONDO_URL`, `USE_CONDO_AUTH` — real Condo sign-in seam (see `condo.ts`).
+- `CONDO_URL` (`EXPO_PUBLIC_CONDO_URL`, Condo's `/admin/api`): real Condo sign-in, complaints, notices and Condo push via `packages/condo-client` (see `condo.ts`, `condoLink.ts`). `DEMO_LOGIN` (`EXPO_PUBLIC_DEMO_LOGIN=true`): demo accounts + mock SMS code 000000 against `contracts/mock-server`.
 - `NOTIFICATIONS` — channel `gate_approvals`, sound `gate_approval.wav`, iOS category `VISIT_APPROVAL`.
 - `PENDING_POLL_MS` — 5 s safety-net poll.
 

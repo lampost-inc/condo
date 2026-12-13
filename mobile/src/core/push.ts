@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 
 import { NOTIFICATIONS } from './config'
+import { syncCondoDevice } from './condoLink'
 
 import type { GateApi } from './gql/operations'
 import type { ClientApp, ID, VisitDecision } from './types'
@@ -101,6 +102,8 @@ export async function registerForPush (api: GateApi, app: ClientApp): Promise<Pu
         const platform = Platform.OS
         const token = String(native.data)
         await api.registerPushDevice(token, platform, app)
+        // Condo's own pushes (news, ticket updates); no-op without a Condo URL/session.
+        await syncCondoDevice(token, platform).catch(() => false)
         return { ok: true, token, platform }
     } catch (error) {
         return { ok: false, reason: 'error', error }

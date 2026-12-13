@@ -3,8 +3,22 @@
   "compilerOptions": {
     "strict": true,
     "resolveJsonModule": true,
-    "types": ["jest", "node"]
+    "types": [
+      "jest",
+      "node"
+    ],
+    "paths": {
+      "@society/condo-client": [
+        "./../packages/condo-client/src/index.ts"
+      ]
+    }
   },
-  "include": ["**/*.ts", "**/*.tsx", "../contracts/terms/*.json"],
-  "exclude": ["node_modules"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "../contracts/terms/*.json"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
 }
