@@ -310,9 +310,14 @@ export class Store {
         return row
     }
 
-    markExit (ctx, { entryLogId, gateId }) {
+    markExit (ctx, { entryLogId, gateId, clientRequestId }) {
         const s = this.requireGuard(ctx)
         const gate = this.guardGate(s, gateId)
+        // Contract 1.1: a replayed clientRequestId returns the same EntryLog unchanged.
+        return this.remember(clientRequestId && `exit:${clientRequestId}`, () => this.doMarkExit(gate, entryLogId))
+    }
+
+    doMarkExit (gate, entryLogId) {
         const row = this.get(this.entryLogs, entryLogId, 'EntryLog')
         if (this.gates.get(row.gateId).siteId !== gate.siteId) fail('NOT_FOUND', 'EntryLog not found')
         if (row.outAt) fail('ALREADY_EXITED', 'Already marked as exited')

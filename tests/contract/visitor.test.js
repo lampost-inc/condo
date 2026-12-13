@@ -102,6 +102,18 @@ describe('visitor approval', () => {
         expect(again.insideNow.map(e => e.sourceId)).not.toContain(v.id)
     })
 
+    it('replays markExit with the same clientRequestId without failing (contract 1.1)', async () => {
+        const v = await createVisit(g, 'hl-A-102', { visitorName: 'Replay Tester' })
+        const kiran = await resident(server.url, 3)
+        await decide(kiran, v.id, 'approve')
+        const { insideNow } = await g.gql('query { insideNow(gateId: "gate-main") { id sourceId } }')
+        const row = insideNow.find(e => e.sourceId === v.id)
+        const q = 'mutation ($e: ID!, $r: String) { markExit(data: { entryLogId: $e, gateId: "gate-main", clientRequestId: $r }) { id outAt } }'
+        const first = await g.gql(q, { e: row.id, r: `exit-${row.id}` })
+        const second = await g.gql(q, { e: row.id, r: `exit-${row.id}` })
+        expect(second.markExit).toEqual(first.markExit)
+    })
+
     it('rejects a visitor without a name', async () => {
         await expectCode(createVisit(g, 'hl-A-101', { visitorName: '  ' }), 'BAD_USER_INPUT')
     })
