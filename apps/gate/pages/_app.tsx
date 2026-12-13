@@ -1,9 +1,9 @@
+import createCache from '@emotion/cache'
 import { CacheProvider } from '@emotion/react'
 import { ConfigProvider } from 'antd'
 import enUS from 'antd/lib/locale/en_US'
 import ruRU from 'antd/lib/locale/ru_RU'
 import dayjs from 'dayjs'
-import { cache } from 'emotion'
 import { gql } from 'graphql-tag'
 import get from 'lodash/get'
 import getConfig from 'next/config'
@@ -14,15 +14,17 @@ import { withApollo } from '@open-condo/next/apollo'
 import { withAuth } from '@open-condo/next/auth'
 import { LocaleContext, useIntl, withIntl } from '@open-condo/next/intl'
 
-import GlobalStyle from '@condo/domains/common/components/containers/GlobalStyle'
-
-import '@open-condo/ui/dist/styles.min.css'
-
+import GlobalStyle from '@app/condo/domains/common/components/containers/GlobalStyle'
 import { AppFrameWrapper } from '@gate/domains/common/components/AppFrameWrapper'
 import { BaseLayout } from '@gate/domains/common/components/containers/BaseLayout'
 import { useLaunchParams } from '@gate/domains/common/hooks/useLaunchParams'
 import { withOidcAuth } from '@gate/domains/common/utils/oidcAuth'
 
+import 'antd/dist/antd.less'
+import '@open-condo/ui/dist/styles.min.css'
+
+
+const emotionCache = createCache({ key: 'css', prepend: true })
 
 const {
     publicRuntimeConfig: {
@@ -75,7 +77,7 @@ const MyApp = ({ Component, pageProps }) => {
             <GlobalStyle/>
             <AppFrameWrapper>
                 <ConfigProvider locale={ANT_LOCALES[intl.locale] || ANT_DEFAULT_LOCALE} componentSize='large'>
-                    <CacheProvider value={cache}>
+                    <CacheProvider value={emotionCache}>
                         <LayoutComponent>
                             <RequiredAccess>
                                 <Component {...pageProps} />
@@ -121,8 +123,8 @@ const resolveBypass = ({ router }) => {
 }
 
 export default (
-    withIntl({ ssr: true, messagesImporter })(
-        withApollo({ ssr: true })(
+    withApollo({ ssr: true })(
+        withIntl({ ssr: true, messagesImporter })(
             withAuth({ ssr: true, ...customAuthMutations })(
                 withOidcAuth({ resolveBypass })(
                     MyApp

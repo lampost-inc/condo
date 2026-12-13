@@ -949,6 +949,10 @@ type Site {
 
   """ Days visitor photos and phone numbers are kept """
   visitorDataRetentionDays: Int
+
+  """ True when the signed-in user may manage this site (admin, support, or a SiteAdmin of it). For the admin screens' site picker 
+  """
+  isAdministeredByMe: Boolean
   id: ID!
   v: Int
   createdAt: String
@@ -8652,6 +8656,15 @@ input CancelVisitRequestInput {
   visitId: ID!
 }
 
+type HostContact {
+  id: ID!
+  name: String!
+  phone: String
+  escalationOrder: Int!
+  receivesApprovals: Boolean!
+  isLocationHead: Boolean!
+}
+
 enum PassRejectReason {
   not_found
   expired
@@ -9198,7 +9211,7 @@ type Query {
   """
   Hosts of a location, in escalation order. Guards get phones only once a visit there escalated past level 1 or ended no_response in the last 30 minutes
   """
-  hostsForLocation(hostLocationId: ID!): [Host!]!
+  hostsForLocation(hostLocationId: ID!): [HostContact!]!
 
   """
   Days present in a month (YYYY-MM) for a regular visitor, in the site timezone

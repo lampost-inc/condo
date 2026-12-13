@@ -7,8 +7,8 @@ import React, { useCallback, useContext, useEffect, useMemo, useState } from 're
 import { useAuth } from '@open-condo/next/auth'
 import { useIntl } from '@open-condo/next/intl'
 
-import { useLaunchParams } from '@gate/domains/common/hooks/useLaunchParams'
 import { LoadingOrError } from '@gate/domains/common/components/containers/LoadingOrError'
+import { useLaunchParams } from '@gate/domains/common/hooks/useLaunchParams'
 
 
 const { publicRuntimeConfig: { serverUrl, condoUrl } } = getConfig()
@@ -20,8 +20,8 @@ interface IUseOidcAuthHookValue {
         name: string
         isAdmin: boolean
         organizationId: string
-    },
-    isLoading?: boolean,
+    }
+    isLoading?: boolean
 }
 
 const OidcAuthContext = React.createContext<IUseOidcAuthHookValue>({})

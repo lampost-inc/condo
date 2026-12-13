@@ -26,5 +26,14 @@ module.exports = {
                 '^.+\\.tsx?$': ['ts-jest', { tsconfig: { esModuleInterop: true, module: 'commonjs', target: 'ES2019', isolatedModules: true } }],
             },
         },
+        {
+            // Page and component specs that need a DOM
+            displayName: 'pages',
+            testEnvironment: 'jsdom',
+            testMatch: [`${__dirname}/pages/**/*.spec.{ts,tsx}`, `${__dirname}/domains/**/*.spec.tsx`],
+            transform: {
+                '^.+\\.tsx?$': ['ts-jest', { tsconfig: { esModuleInterop: true, module: 'commonjs', target: 'ES2019', jsx: 'react-jsx', isolatedModules: true } }],
+            },
+        },
     ],
 }
