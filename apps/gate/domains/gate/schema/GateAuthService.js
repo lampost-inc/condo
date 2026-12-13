@@ -190,7 +190,11 @@ const GateAuthService = new GQLCustomSchema('GateAuthService', {
                     throw gateError(context, { ...GUARD_OP, type: ERROR_TYPES.WRONG_CREDENTIALS, message: 'Wrong PIN', variable: ['data', 'pin'] })
                 }
 
-                let [device] = await find('GuardDevice', { gate: { id: gate.id }, deviceId, deletedAt: null })
+                // a phone an admin removed stays out until an admin restores it
+                const removed = await find('GuardDevice', { gate: { id: gate.id }, deviceId, deletedAt_not: null })
+                const live = await find('GuardDevice', { gate: { id: gate.id }, deviceId, deletedAt: null })
+                if (removed.length && !live.length) throw forbidden(context, GUARD_OP, 'This device was removed from the gate')
+                let [device] = live
                 let user = device && device.user ? await getLive('User', device.user) : null
                 if (!user) {
                     const created = await UserUtils.create(context, {

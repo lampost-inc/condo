@@ -114,7 +114,7 @@ const PassService = new GQLCustomSchema('PassService', {
                 if (clientRequestId) {
                     const [visit] = await find('Visit', { gate: { id: gate.id }, clientRequestId, deletedAt: null })
                     if (visit && visit.pass) {
-                        const [entry] = await find('EntryLog', { kind: ENTRY_KIND.PASS, sourceId: visit.pass, gate: { id: gate.id }, inAt_gte: visit.createdAt, deletedAt: null })
+                        const [entry] = await find('EntryLog', { kind: ENTRY_KIND.PASS, sourceId: visit.pass, gate: { id: gate.id }, inAt_gte: new Date(visit.createdAt).toISOString(), deletedAt: null })
                         return { ok: true, reason: null, pass: await getById('Pass', visit.pass), entryLog: entry || null }
                     }
                 }

@@ -100,7 +100,8 @@ const RegularVisitorService = new GQLCustomSchema('RegularVisitorService', {
                 if (!rv.isActive) return { ok: false, reason: CHECK_IN_REASON.INACTIVE, attendance: null, regularVisitor: rv }
                 if (rv.permitExpiresOn) {
                     const today = localClock(new Date(), site.timezone).date
-                    if (rv.permitExpiresOn < today) return { ok: false, reason: CHECK_IN_REASON.PERMIT_EXPIRED, attendance: null, regularVisitor: rv }
+                    const expires = typeof rv.permitExpiresOn === 'string' ? rv.permitExpiresOn.slice(0, 10) : dayjs(rv.permitExpiresOn).format('YYYY-MM-DD')
+                    if (expires < today) return { ok: false, reason: CHECK_IN_REASON.PERMIT_EXPIRED, attendance: null, regularVisitor: rv }
                 }
                 const [open] = await find('Attendance', { regularVisitor: { id: rv.id }, outAt: null, deletedAt: null })
                 if (open) {

@@ -8,7 +8,7 @@ async function hostCanManage (scope, originalInput, operation) {
         const siteId = connectedId(originalInput, 'site')
         if (!siteId || !scope.hostSiteIds.includes(siteId) || locationIds.length === 0) return false
     }
-    if (originalInput && originalInput.site) return false // hosts can't move a regular visitor to another site
+    if (operation === 'update' && originalInput && originalInput.site) return false // hosts can't move a regular visitor to another site
     return locationIds.every(id => scope.hostLocationIds.includes(id))
 }
 
