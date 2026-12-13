@@ -119,9 +119,34 @@ export function createCondoService (): CondoService {
     return service
 }
 
-/** Returns the real Condo sign-in when enabled and available, otherwise null (demo sign-in is used). */
-export function createCondoAuth (): CondoAuth | null {
-    if (!USE_CONDO_AUTH || !CONDO_URL) return null
-    // Wire W3's client here: return new CondoClientAuth(CONDO_URL)
-    return null
+/**
+ * DEV/MOCK ONLY. Mirrors the mock server's sign-in (contracts/mock-server/README.md):
+ * phone +91982500000N with SMS code 000000 becomes Condo token demo-resident-N.
+ */
+export class MockCondoAuth implements CondoAuth {
+    readonly isMock = true
+
+    async startPhoneVerification (phone: string): Promise<{ actionToken: string }> {
+        const digits = phone.replace(/\D/g, '')
+        if (digits.length < 10) throw new Error('Enter the full phone number with country code.')
+        return { actionToken: `mock-action:${digits}` }
+    }
+
+    async confirmCode (actionToken: string, code: string): Promise<{ condoToken: string }> {
+        if (code !== '000000') throw new Error('That code is not right. In demo mode the code is 000000.')
+        const digits = actionToken.replace('mock-action:', '')
+        const n = Number(digits.slice(-1)) || 1
+        return { condoToken: `demo-resident-${n}` }
+    }
+}
+
+/**
+ * Phone + SMS sign-in. Real Condo sign-in when EXPO_PUBLIC_CONDO_AUTH=1 and CONDO_URL is set
+ * (wire W3's packages/condo-client here); otherwise the dev/mock implementation.
+ */
+export function createCondoAuth (): CondoAuth & { isMock: boolean } {
+    if (USE_CONDO_AUTH && CONDO_URL) {
+        // TODO(W3 integration): return new CondoClientAuth(CONDO_URL) from packages/condo-client.
+    }
+    return new MockCondoAuth()
 }
