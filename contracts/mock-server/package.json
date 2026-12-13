@@ -1,0 +1,20 @@
+{
+  "name": "society-gate-mock-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Stateful in-memory mock of contracts/schema.graphql (Gate service contract v1)",
+  "scripts": {
+    "start": "node src/server.js",
+    "start:factory": "SEED=factory node src/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@graphql-tools/schema": "^10.1.5",
+    "graphql": "^16.15.0",
+    "graphql-yoga": "^5.24.6",
+    "ws": "^8.23.2"
+  }
+}
