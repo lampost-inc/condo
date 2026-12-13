@@ -42,6 +42,7 @@ Residents: `authenticateWithCondoToken(data: { condoToken: "demo-resident-<n>" }
 | `demo-resident-3` | Kiran Shah | A-102 |
 | `demo-resident-4` | Imran Sheikh | B-101 |
 | `demo-resident-5` | Neha Joshi | B-201 |
+| `demo-resident-7` | Farah Khan | LV-101 at a second society, Lake View (`site-lakeview`, gate `gate-lake`) |
 | `demo-admin` | Site admin | sees the whole site |
 
 Flats: A-101 … A-402 and B-101 … B-402 (ids `hl-A-101` etc.). Site id `site-society`.

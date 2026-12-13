@@ -73,7 +73,12 @@ export function seedSociety () {
             qrToken: 'rvqr-old-000000', permitExpiresOn: null, entryAlertsEnabled: false, isActive: false,
         },
     ]
-    return { sites: [site], gates, hostLocations, hosts, regularVisitors }
+    // A second, small society on the same server, for wrong-site and cross-site permission checks
+    const other = { ...site, id: 'site-lakeview', name: 'Lake View', condoPropertyId: 'condo-property-2' }
+    gates.push({ id: 'gate-lake', siteId: other.id, name: 'Lake View Gate', isActive: true })
+    hostLocations.push({ id: 'hl-LV-101', siteId: other.id, name: 'LV-101', condoPropertyId: other.condoPropertyId, condoUnitName: 'LV-101', condoUnitType: 'flat' })
+    hosts.push({ ...host(7, 'Farah Khan', 'LV-101', 1), siteId: other.id })
+    return { sites: [site, other], gates, hostLocations, hosts, regularVisitors }
 }
 
 export function seedFactory () {
