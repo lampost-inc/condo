@@ -16,6 +16,10 @@ const metrics = (who, siteId, a = from, b = new Date(Date.now() + 60000).toISOSt
     who.gql(`query ($s: ID!, $a: String!, $b: String!) { pilotMetrics(siteId: $s, from: $a, to: $b) { ${METRICS} } }`, { s: siteId, a, b })
         .then(r => r.pilotMetrics)
 
+// Exact on the in-process mock. On a shared real server, other files' activity can land on the
+// same site, so counts there are checked as lower bounds (run this file alone for exact numbers).
+const count = (actual, n) => (server.external ? expect(actual).toBeGreaterThanOrEqual(n) : expect(actual).toBe(n))
+
 const kolkataDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d)
 
 beforeAll(async () => {
@@ -80,10 +84,10 @@ describe('pilot metrics', () => {
 
     it('counts entries, parcels, hosts and guard phones', async () => {
         const m = await metrics(boss, boss.me.site.id)
-        expect(m.passEntries).toBe(1)
-        expect(m.regularVisitorEntries).toBe(1)
-        expect(m.deliveriesLogged).toBe(1)
-        expect(m.deliveriesCollected).toBe(1)
+        count(m.passEntries, 1)
+        count(m.regularVisitorEntries, 1)
+        count(m.deliveriesLogged, 1)
+        count(m.deliveriesCollected, 1)
         expect(m.hostsSignedIn).toBeGreaterThanOrEqual(2) // Kiran and Imran
         expect(m.hostsTotal).toBeGreaterThanOrEqual(m.hostsSignedIn)
         expect(m.activeGuardDevices).toBeGreaterThanOrEqual(1)
@@ -96,7 +100,10 @@ describe('pilot metrics', () => {
     it('splits activity by site-local day', async () => {
         const m = await metrics(boss, boss.me.site.id)
         const today = m.entriesByDay.find(d => d.date === kolkataDate())
-        expect(today).toMatchObject({ visits: 5, passes: 1, regular: 1, deliveries: 1 })
+        count(today.visits, 5)
+        count(today.passes, 1)
+        count(today.regular, 1)
+        count(today.deliveries, 1)
     })
 
     it('gives zeros and nulls for a quiet period', async () => {

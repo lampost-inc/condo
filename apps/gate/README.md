@@ -107,3 +107,11 @@ Schema tests run against `DATABASE_URL` with the real app in-process. They need 
 - `File` is Keystone's file type (`photo { publicUrl }`).
 - Extra fields: `Site.isAdministeredByMe`, `EntryLog.site`, `EntryLog.exitClientRequestId`,
   `Delivery.clientRequestId`, `User.phone`, `User.condoUserId`.
+
+## Running the test suites yourself: two gotchas
+
+- **Test users:** `yarn workspace @app/gate test` needs the default test user and admin from
+  `apps/gate/.env` (`DEFAULT_TEST_USER_IDENTITY` / `DEFAULT_TEST_ADMIN_IDENTITY`), which
+  `node bin/prepare.js -f gate` creates. A database that was only migrated fails most schema tests.
+- **Ports:** don't run a test server on port 4045: it's on Node's fetch blocked-port list, so
+  every request from the contract tests fails with "bad port". 4040–4044 and 4046+ are fine.
