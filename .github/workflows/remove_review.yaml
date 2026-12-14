@@ -10,6 +10,8 @@ on:
 
 jobs:
   remove_review:
+    # Upstream only: needs Condo's secrets, registry and runners (fork: pratiksardar/condo)
+    if: github.repository == 'open-condo-software/condo'
     name: "Remove review"
     runs-on: self-hosted
     env:
