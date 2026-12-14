@@ -2813,6 +2813,16 @@ export type Host = {
   v?: Maybe<Scalars['Int']['output']>;
 };
 
+export type HostContact = {
+  __typename?: 'HostContact';
+  escalationOrder: Scalars['Int']['output'];
+  id: Scalars['ID']['output'];
+  isLocationHead: Scalars['Boolean']['output'];
+  name: Scalars['String']['output'];
+  phone?: Maybe<Scalars['String']['output']>;
+  receivesApprovals: Scalars['Boolean']['output'];
+};
+
 export type HostCreateInput = {
   condoUserId?: InputMaybe<Scalars['ID']['input']>;
   createdAt?: InputMaybe<Scalars['String']['input']>;
@@ -3693,6 +3703,569 @@ export type HostsUpdateInput = {
   id: Scalars['ID']['input'];
 };
 
+/**  An invitation to join a flat or department as a host. Accepted when the invited phone signs in (contract 2.1)  */
+export type HouseholdInvite = {
+  __typename?: 'HouseholdInvite';
+  /**
+   * This virtual field will be resolved in one of the following ways (in this order):
+   *  1. Execution of 'labelResolver' set on the HouseholdInvite List config, or
+   *  2. As an alias to the field set on 'labelField' in the HouseholdInvite List config, or
+   *  3. As an alias to a 'name' field on the HouseholdInvite List (if one exists), or
+   *  4. As an alias to the 'id' field on the HouseholdInvite List.
+   */
+  _label_?: Maybe<Scalars['String']['output']>;
+  /**  When the invited person signed in and joined  */
+  acceptedAt?: Maybe<Scalars['String']['output']>;
+  /**  Host row created on acceptance  */
+  acceptedHost?: Maybe<Host>;
+  createdAt?: Maybe<Scalars['String']['output']>;
+  /**  Identifies a user, which has created this record. It is a technical connection, that can represent real users, as well as automated systems (bots, scripts). This field should not participate in business logic.  */
+  createdBy?: Maybe<User>;
+  deletedAt?: Maybe<Scalars['String']['output']>;
+  /**  Data structure Version  */
+  dv?: Maybe<Scalars['Int']['output']>;
+  /**  After this the invite can no longer be accepted  */
+  expiresAt?: Maybe<Scalars['String']['output']>;
+  /**  Flat or department the person is invited to  */
+  hostLocation?: Maybe<HostLocation>;
+  id: Scalars['ID']['output'];
+  /**  Host who sent it (null when a site admin did)  */
+  invitedBy?: Maybe<Host>;
+  /**  Name given by the inviter  */
+  invitedName?: Maybe<Scalars['String']['output']>;
+  /**  Phone in E.164; matched against the Condo user's phone at sign-in  */
+  invitedPhone?: Maybe<Scalars['String']['output']>;
+  newId?: Maybe<Scalars['String']['output']>;
+  /**  Whether the new member will be asked to approve visitors  */
+  receivesApprovals?: Maybe<Scalars['Boolean']['output']>;
+  /**  family, tenant, staff or other  */
+  relation?: Maybe<HouseholdInviteRelationType>;
+  /**  Client-side device identification used for the anti-fraud detection. Example `{ "dv":1, "fingerprint":"VaxSw2aXZa"}`. Where the `fingerprint` should be the same for the same devices and it's not linked to the user ID. It's the device ID like browser / mobile application / remote system  */
+  sender?: Maybe<SenderField>;
+  /**  Site of the location  */
+  site?: Maybe<Site>;
+  /**  pending, accepted, revoked or expired  */
+  status?: Maybe<HouseholdInviteStatusType>;
+  updatedAt?: Maybe<Scalars['String']['output']>;
+  /**  Identifies a user, which has updated this record. It is a technical connection, that can represent real users, as well as automated systems (bots, scripts). This field should not participate in business logic.  */
+  updatedBy?: Maybe<User>;
+  v?: Maybe<Scalars['Int']['output']>;
+};
+
+export type HouseholdInviteCreateInput = {
+  acceptedAt?: InputMaybe<Scalars['String']['input']>;
+  acceptedHost?: InputMaybe<HostRelateToOneInput>;
+  createdAt?: InputMaybe<Scalars['String']['input']>;
+  createdBy?: InputMaybe<UserRelateToOneInput>;
+  deletedAt?: InputMaybe<Scalars['String']['input']>;
+  dv?: InputMaybe<Scalars['Int']['input']>;
+  expiresAt?: InputMaybe<Scalars['String']['input']>;
+  hostLocation?: InputMaybe<HostLocationRelateToOneInput>;
+  invitedBy?: InputMaybe<HostRelateToOneInput>;
+  invitedName?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone?: InputMaybe<Scalars['String']['input']>;
+  newId?: InputMaybe<Scalars['String']['input']>;
+  receivesApprovals?: InputMaybe<Scalars['Boolean']['input']>;
+  relation?: InputMaybe<HouseholdInviteRelationType>;
+  sender?: InputMaybe<SenderFieldInput>;
+  site?: InputMaybe<SiteRelateToOneInput>;
+  status?: InputMaybe<HouseholdInviteStatusType>;
+  updatedAt?: InputMaybe<Scalars['String']['input']>;
+  updatedBy?: InputMaybe<UserRelateToOneInput>;
+  v?: InputMaybe<Scalars['Int']['input']>;
+};
+
+/**  A keystone list  */
+export type HouseholdInviteHistoryRecord = {
+  __typename?: 'HouseholdInviteHistoryRecord';
+  /**
+   * This virtual field will be resolved in one of the following ways (in this order):
+   *  1. Execution of 'labelResolver' set on the HouseholdInviteHistoryRecord List config, or
+   *  2. As an alias to the field set on 'labelField' in the HouseholdInviteHistoryRecord List config, or
+   *  3. As an alias to a 'name' field on the HouseholdInviteHistoryRecord List (if one exists), or
+   *  4. As an alias to the 'id' field on the HouseholdInviteHistoryRecord List.
+   */
+  _label_?: Maybe<Scalars['String']['output']>;
+  acceptedAt?: Maybe<Scalars['String']['output']>;
+  acceptedHost?: Maybe<Scalars['String']['output']>;
+  createdAt?: Maybe<Scalars['String']['output']>;
+  createdBy?: Maybe<Scalars['String']['output']>;
+  deletedAt?: Maybe<Scalars['String']['output']>;
+  dv?: Maybe<Scalars['Int']['output']>;
+  expiresAt?: Maybe<Scalars['String']['output']>;
+  history_action?: Maybe<HouseholdInviteHistoryRecordHistoryActionType>;
+  history_date?: Maybe<Scalars['String']['output']>;
+  history_id?: Maybe<Scalars['String']['output']>;
+  hostLocation?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  invitedBy?: Maybe<Scalars['String']['output']>;
+  invitedName?: Maybe<Scalars['String']['output']>;
+  invitedPhone?: Maybe<Scalars['String']['output']>;
+  newId?: Maybe<Scalars['JSON']['output']>;
+  receivesApprovals?: Maybe<Scalars['Boolean']['output']>;
+  relation?: Maybe<Scalars['String']['output']>;
+  sender?: Maybe<Scalars['JSON']['output']>;
+  site?: Maybe<Scalars['String']['output']>;
+  status?: Maybe<Scalars['String']['output']>;
+  updatedAt?: Maybe<Scalars['String']['output']>;
+  updatedBy?: Maybe<Scalars['String']['output']>;
+  v?: Maybe<Scalars['Int']['output']>;
+};
+
+export type HouseholdInviteHistoryRecordCreateInput = {
+  acceptedAt?: InputMaybe<Scalars['String']['input']>;
+  acceptedHost?: InputMaybe<Scalars['String']['input']>;
+  createdAt?: InputMaybe<Scalars['String']['input']>;
+  createdBy?: InputMaybe<Scalars['String']['input']>;
+  deletedAt?: InputMaybe<Scalars['String']['input']>;
+  dv?: InputMaybe<Scalars['Int']['input']>;
+  expiresAt?: InputMaybe<Scalars['String']['input']>;
+  history_action?: InputMaybe<HouseholdInviteHistoryRecordHistoryActionType>;
+  history_date?: InputMaybe<Scalars['String']['input']>;
+  history_id?: InputMaybe<Scalars['String']['input']>;
+  hostLocation?: InputMaybe<Scalars['String']['input']>;
+  invitedBy?: InputMaybe<Scalars['String']['input']>;
+  invitedName?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone?: InputMaybe<Scalars['String']['input']>;
+  newId?: InputMaybe<Scalars['JSON']['input']>;
+  receivesApprovals?: InputMaybe<Scalars['Boolean']['input']>;
+  relation?: InputMaybe<Scalars['String']['input']>;
+  sender?: InputMaybe<Scalars['JSON']['input']>;
+  site?: InputMaybe<Scalars['String']['input']>;
+  status?: InputMaybe<Scalars['String']['input']>;
+  updatedAt?: InputMaybe<Scalars['String']['input']>;
+  updatedBy?: InputMaybe<Scalars['String']['input']>;
+  v?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export enum HouseholdInviteHistoryRecordHistoryActionType {
+  C = 'c',
+  D = 'd',
+  U = 'u'
+}
+
+export type HouseholdInviteHistoryRecordUpdateInput = {
+  acceptedAt?: InputMaybe<Scalars['String']['input']>;
+  acceptedHost?: InputMaybe<Scalars['String']['input']>;
+  createdAt?: InputMaybe<Scalars['String']['input']>;
+  createdBy?: InputMaybe<Scalars['String']['input']>;
+  deletedAt?: InputMaybe<Scalars['String']['input']>;
+  dv?: InputMaybe<Scalars['Int']['input']>;
+  expiresAt?: InputMaybe<Scalars['String']['input']>;
+  history_action?: InputMaybe<HouseholdInviteHistoryRecordHistoryActionType>;
+  history_date?: InputMaybe<Scalars['String']['input']>;
+  history_id?: InputMaybe<Scalars['String']['input']>;
+  hostLocation?: InputMaybe<Scalars['String']['input']>;
+  invitedBy?: InputMaybe<Scalars['String']['input']>;
+  invitedName?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone?: InputMaybe<Scalars['String']['input']>;
+  newId?: InputMaybe<Scalars['JSON']['input']>;
+  receivesApprovals?: InputMaybe<Scalars['Boolean']['input']>;
+  relation?: InputMaybe<Scalars['String']['input']>;
+  sender?: InputMaybe<Scalars['JSON']['input']>;
+  site?: InputMaybe<Scalars['String']['input']>;
+  status?: InputMaybe<Scalars['String']['input']>;
+  updatedAt?: InputMaybe<Scalars['String']['input']>;
+  updatedBy?: InputMaybe<Scalars['String']['input']>;
+  v?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type HouseholdInviteHistoryRecordWhereInput = {
+  AND?: InputMaybe<Array<InputMaybe<HouseholdInviteHistoryRecordWhereInput>>>;
+  OR?: InputMaybe<Array<InputMaybe<HouseholdInviteHistoryRecordWhereInput>>>;
+  acceptedAt?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_gt?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_gte?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  acceptedAt_lt?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_lte?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_not?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  acceptedHost?: InputMaybe<Scalars['String']['input']>;
+  acceptedHost_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  acceptedHost_not?: InputMaybe<Scalars['String']['input']>;
+  acceptedHost_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  createdAt?: InputMaybe<Scalars['String']['input']>;
+  createdAt_gt?: InputMaybe<Scalars['String']['input']>;
+  createdAt_gte?: InputMaybe<Scalars['String']['input']>;
+  createdAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  createdAt_lt?: InputMaybe<Scalars['String']['input']>;
+  createdAt_lte?: InputMaybe<Scalars['String']['input']>;
+  createdAt_not?: InputMaybe<Scalars['String']['input']>;
+  createdAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  createdBy?: InputMaybe<Scalars['String']['input']>;
+  createdBy_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  createdBy_not?: InputMaybe<Scalars['String']['input']>;
+  createdBy_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  deletedAt?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_gt?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_gte?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  deletedAt_lt?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_lte?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_not?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  dv?: InputMaybe<Scalars['Int']['input']>;
+  dv_gt?: InputMaybe<Scalars['Int']['input']>;
+  dv_gte?: InputMaybe<Scalars['Int']['input']>;
+  dv_in?: InputMaybe<Array<InputMaybe<Scalars['Int']['input']>>>;
+  dv_lt?: InputMaybe<Scalars['Int']['input']>;
+  dv_lte?: InputMaybe<Scalars['Int']['input']>;
+  dv_not?: InputMaybe<Scalars['Int']['input']>;
+  dv_not_in?: InputMaybe<Array<InputMaybe<Scalars['Int']['input']>>>;
+  expiresAt?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_gt?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_gte?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  expiresAt_lt?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_lte?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_not?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  history_action?: InputMaybe<HouseholdInviteHistoryRecordHistoryActionType>;
+  history_action_in?: InputMaybe<Array<InputMaybe<HouseholdInviteHistoryRecordHistoryActionType>>>;
+  history_action_not?: InputMaybe<HouseholdInviteHistoryRecordHistoryActionType>;
+  history_action_not_in?: InputMaybe<Array<InputMaybe<HouseholdInviteHistoryRecordHistoryActionType>>>;
+  history_date?: InputMaybe<Scalars['String']['input']>;
+  history_date_gt?: InputMaybe<Scalars['String']['input']>;
+  history_date_gte?: InputMaybe<Scalars['String']['input']>;
+  history_date_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  history_date_lt?: InputMaybe<Scalars['String']['input']>;
+  history_date_lte?: InputMaybe<Scalars['String']['input']>;
+  history_date_not?: InputMaybe<Scalars['String']['input']>;
+  history_date_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  history_id?: InputMaybe<Scalars['String']['input']>;
+  history_id_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  history_id_not?: InputMaybe<Scalars['String']['input']>;
+  history_id_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  hostLocation?: InputMaybe<Scalars['String']['input']>;
+  hostLocation_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  hostLocation_not?: InputMaybe<Scalars['String']['input']>;
+  hostLocation_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  id?: InputMaybe<Scalars['ID']['input']>;
+  id_in?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  id_not?: InputMaybe<Scalars['ID']['input']>;
+  id_not_in?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  invitedBy?: InputMaybe<Scalars['String']['input']>;
+  invitedBy_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  invitedBy_not?: InputMaybe<Scalars['String']['input']>;
+  invitedBy_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  invitedName?: InputMaybe<Scalars['String']['input']>;
+  invitedName_contains?: InputMaybe<Scalars['String']['input']>;
+  invitedName_contains_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_ends_with?: InputMaybe<Scalars['String']['input']>;
+  invitedName_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  invitedName_not?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_contains?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_contains_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_ends_with?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  invitedName_not_starts_with?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_starts_with?: InputMaybe<Scalars['String']['input']>;
+  invitedName_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_contains?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_contains_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_ends_with?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  invitedPhone_not?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_contains?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_contains_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_ends_with?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  invitedPhone_not_starts_with?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_starts_with?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  newId?: InputMaybe<Scalars['JSON']['input']>;
+  newId_in?: InputMaybe<Array<InputMaybe<Scalars['JSON']['input']>>>;
+  newId_not?: InputMaybe<Scalars['JSON']['input']>;
+  newId_not_in?: InputMaybe<Array<InputMaybe<Scalars['JSON']['input']>>>;
+  receivesApprovals?: InputMaybe<Scalars['Boolean']['input']>;
+  receivesApprovals_not?: InputMaybe<Scalars['Boolean']['input']>;
+  relation?: InputMaybe<Scalars['String']['input']>;
+  relation_contains?: InputMaybe<Scalars['String']['input']>;
+  relation_contains_i?: InputMaybe<Scalars['String']['input']>;
+  relation_ends_with?: InputMaybe<Scalars['String']['input']>;
+  relation_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  relation_i?: InputMaybe<Scalars['String']['input']>;
+  relation_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  relation_not?: InputMaybe<Scalars['String']['input']>;
+  relation_not_contains?: InputMaybe<Scalars['String']['input']>;
+  relation_not_contains_i?: InputMaybe<Scalars['String']['input']>;
+  relation_not_ends_with?: InputMaybe<Scalars['String']['input']>;
+  relation_not_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  relation_not_i?: InputMaybe<Scalars['String']['input']>;
+  relation_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  relation_not_starts_with?: InputMaybe<Scalars['String']['input']>;
+  relation_not_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  relation_starts_with?: InputMaybe<Scalars['String']['input']>;
+  relation_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  sender?: InputMaybe<Scalars['JSON']['input']>;
+  sender_in?: InputMaybe<Array<InputMaybe<Scalars['JSON']['input']>>>;
+  sender_not?: InputMaybe<Scalars['JSON']['input']>;
+  sender_not_in?: InputMaybe<Array<InputMaybe<Scalars['JSON']['input']>>>;
+  site?: InputMaybe<Scalars['String']['input']>;
+  site_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  site_not?: InputMaybe<Scalars['String']['input']>;
+  site_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  status?: InputMaybe<Scalars['String']['input']>;
+  status_contains?: InputMaybe<Scalars['String']['input']>;
+  status_contains_i?: InputMaybe<Scalars['String']['input']>;
+  status_ends_with?: InputMaybe<Scalars['String']['input']>;
+  status_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  status_i?: InputMaybe<Scalars['String']['input']>;
+  status_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  status_not?: InputMaybe<Scalars['String']['input']>;
+  status_not_contains?: InputMaybe<Scalars['String']['input']>;
+  status_not_contains_i?: InputMaybe<Scalars['String']['input']>;
+  status_not_ends_with?: InputMaybe<Scalars['String']['input']>;
+  status_not_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  status_not_i?: InputMaybe<Scalars['String']['input']>;
+  status_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  status_not_starts_with?: InputMaybe<Scalars['String']['input']>;
+  status_not_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  status_starts_with?: InputMaybe<Scalars['String']['input']>;
+  status_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  updatedAt?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_gt?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_gte?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  updatedAt_lt?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_lte?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_not?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  updatedBy?: InputMaybe<Scalars['String']['input']>;
+  updatedBy_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  updatedBy_not?: InputMaybe<Scalars['String']['input']>;
+  updatedBy_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  v?: InputMaybe<Scalars['Int']['input']>;
+  v_gt?: InputMaybe<Scalars['Int']['input']>;
+  v_gte?: InputMaybe<Scalars['Int']['input']>;
+  v_in?: InputMaybe<Array<InputMaybe<Scalars['Int']['input']>>>;
+  v_lt?: InputMaybe<Scalars['Int']['input']>;
+  v_lte?: InputMaybe<Scalars['Int']['input']>;
+  v_not?: InputMaybe<Scalars['Int']['input']>;
+  v_not_in?: InputMaybe<Array<InputMaybe<Scalars['Int']['input']>>>;
+};
+
+export type HouseholdInviteHistoryRecordWhereUniqueInput = {
+  id: Scalars['ID']['input'];
+};
+
+export type HouseholdInviteHistoryRecordsCreateInput = {
+  data?: InputMaybe<HouseholdInviteHistoryRecordCreateInput>;
+};
+
+export type HouseholdInviteHistoryRecordsUpdateInput = {
+  data?: InputMaybe<HouseholdInviteHistoryRecordUpdateInput>;
+  id: Scalars['ID']['input'];
+};
+
+export enum HouseholdInviteRelationType {
+  Family = 'family',
+  Other = 'other',
+  Staff = 'staff',
+  Tenant = 'tenant'
+}
+
+export enum HouseholdInviteStatusType {
+  Accepted = 'accepted',
+  Expired = 'expired',
+  Pending = 'pending',
+  Revoked = 'revoked'
+}
+
+export type HouseholdInviteUpdateInput = {
+  acceptedAt?: InputMaybe<Scalars['String']['input']>;
+  acceptedHost?: InputMaybe<HostRelateToOneInput>;
+  createdAt?: InputMaybe<Scalars['String']['input']>;
+  createdBy?: InputMaybe<UserRelateToOneInput>;
+  deletedAt?: InputMaybe<Scalars['String']['input']>;
+  dv?: InputMaybe<Scalars['Int']['input']>;
+  expiresAt?: InputMaybe<Scalars['String']['input']>;
+  hostLocation?: InputMaybe<HostLocationRelateToOneInput>;
+  invitedBy?: InputMaybe<HostRelateToOneInput>;
+  invitedName?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone?: InputMaybe<Scalars['String']['input']>;
+  newId?: InputMaybe<Scalars['String']['input']>;
+  receivesApprovals?: InputMaybe<Scalars['Boolean']['input']>;
+  relation?: InputMaybe<HouseholdInviteRelationType>;
+  sender?: InputMaybe<SenderFieldInput>;
+  site?: InputMaybe<SiteRelateToOneInput>;
+  status?: InputMaybe<HouseholdInviteStatusType>;
+  updatedAt?: InputMaybe<Scalars['String']['input']>;
+  updatedBy?: InputMaybe<UserRelateToOneInput>;
+  v?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type HouseholdInviteWhereInput = {
+  AND?: InputMaybe<Array<InputMaybe<HouseholdInviteWhereInput>>>;
+  OR?: InputMaybe<Array<InputMaybe<HouseholdInviteWhereInput>>>;
+  acceptedAt?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_gt?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_gte?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  acceptedAt_lt?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_lte?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_not?: InputMaybe<Scalars['String']['input']>;
+  acceptedAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  acceptedHost?: InputMaybe<HostWhereInput>;
+  acceptedHost_is_null?: InputMaybe<Scalars['Boolean']['input']>;
+  createdAt?: InputMaybe<Scalars['String']['input']>;
+  createdAt_gt?: InputMaybe<Scalars['String']['input']>;
+  createdAt_gte?: InputMaybe<Scalars['String']['input']>;
+  createdAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  createdAt_lt?: InputMaybe<Scalars['String']['input']>;
+  createdAt_lte?: InputMaybe<Scalars['String']['input']>;
+  createdAt_not?: InputMaybe<Scalars['String']['input']>;
+  createdAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  createdBy?: InputMaybe<UserWhereInput>;
+  createdBy_is_null?: InputMaybe<Scalars['Boolean']['input']>;
+  deletedAt?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_gt?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_gte?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  deletedAt_lt?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_lte?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_not?: InputMaybe<Scalars['String']['input']>;
+  deletedAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  dv?: InputMaybe<Scalars['Int']['input']>;
+  dv_gt?: InputMaybe<Scalars['Int']['input']>;
+  dv_gte?: InputMaybe<Scalars['Int']['input']>;
+  dv_in?: InputMaybe<Array<InputMaybe<Scalars['Int']['input']>>>;
+  dv_lt?: InputMaybe<Scalars['Int']['input']>;
+  dv_lte?: InputMaybe<Scalars['Int']['input']>;
+  dv_not?: InputMaybe<Scalars['Int']['input']>;
+  dv_not_in?: InputMaybe<Array<InputMaybe<Scalars['Int']['input']>>>;
+  expiresAt?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_gt?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_gte?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  expiresAt_lt?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_lte?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_not?: InputMaybe<Scalars['String']['input']>;
+  expiresAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  hostLocation?: InputMaybe<HostLocationWhereInput>;
+  hostLocation_is_null?: InputMaybe<Scalars['Boolean']['input']>;
+  id?: InputMaybe<Scalars['ID']['input']>;
+  id_in?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  id_not?: InputMaybe<Scalars['ID']['input']>;
+  id_not_in?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  invitedBy?: InputMaybe<HostWhereInput>;
+  invitedBy_is_null?: InputMaybe<Scalars['Boolean']['input']>;
+  invitedName?: InputMaybe<Scalars['String']['input']>;
+  invitedName_contains?: InputMaybe<Scalars['String']['input']>;
+  invitedName_contains_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_ends_with?: InputMaybe<Scalars['String']['input']>;
+  invitedName_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  invitedName_not?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_contains?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_contains_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_ends_with?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  invitedName_not_starts_with?: InputMaybe<Scalars['String']['input']>;
+  invitedName_not_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedName_starts_with?: InputMaybe<Scalars['String']['input']>;
+  invitedName_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_contains?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_contains_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_ends_with?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  invitedPhone_not?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_contains?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_contains_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_ends_with?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_ends_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  invitedPhone_not_starts_with?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_not_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_starts_with?: InputMaybe<Scalars['String']['input']>;
+  invitedPhone_starts_with_i?: InputMaybe<Scalars['String']['input']>;
+  newId?: InputMaybe<Scalars['String']['input']>;
+  newId_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  newId_not?: InputMaybe<Scalars['String']['input']>;
+  newId_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  receivesApprovals?: InputMaybe<Scalars['Boolean']['input']>;
+  receivesApprovals_not?: InputMaybe<Scalars['Boolean']['input']>;
+  relation?: InputMaybe<HouseholdInviteRelationType>;
+  relation_in?: InputMaybe<Array<InputMaybe<HouseholdInviteRelationType>>>;
+  relation_not?: InputMaybe<HouseholdInviteRelationType>;
+  relation_not_in?: InputMaybe<Array<InputMaybe<HouseholdInviteRelationType>>>;
+  sender?: InputMaybe<SenderFieldInput>;
+  sender_in?: InputMaybe<Array<InputMaybe<SenderFieldInput>>>;
+  sender_not?: InputMaybe<SenderFieldInput>;
+  sender_not_in?: InputMaybe<Array<InputMaybe<SenderFieldInput>>>;
+  site?: InputMaybe<SiteWhereInput>;
+  site_is_null?: InputMaybe<Scalars['Boolean']['input']>;
+  status?: InputMaybe<HouseholdInviteStatusType>;
+  status_in?: InputMaybe<Array<InputMaybe<HouseholdInviteStatusType>>>;
+  status_not?: InputMaybe<HouseholdInviteStatusType>;
+  status_not_in?: InputMaybe<Array<InputMaybe<HouseholdInviteStatusType>>>;
+  updatedAt?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_gt?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_gte?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  updatedAt_lt?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_lte?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_not?: InputMaybe<Scalars['String']['input']>;
+  updatedAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  updatedBy?: InputMaybe<UserWhereInput>;
+  updatedBy_is_null?: InputMaybe<Scalars['Boolean']['input']>;
+  v?: InputMaybe<Scalars['Int']['input']>;
+  v_gt?: InputMaybe<Scalars['Int']['input']>;
+  v_gte?: InputMaybe<Scalars['Int']['input']>;
+  v_in?: InputMaybe<Array<InputMaybe<Scalars['Int']['input']>>>;
+  v_lt?: InputMaybe<Scalars['Int']['input']>;
+  v_lte?: InputMaybe<Scalars['Int']['input']>;
+  v_not?: InputMaybe<Scalars['Int']['input']>;
+  v_not_in?: InputMaybe<Array<InputMaybe<Scalars['Int']['input']>>>;
+};
+
+export type HouseholdInviteWhereUniqueInput = {
+  id: Scalars['ID']['input'];
+};
+
+export type HouseholdInvitesCreateInput = {
+  data?: InputMaybe<HouseholdInviteCreateInput>;
+};
+
+export type HouseholdInvitesUpdateInput = {
+  data?: InputMaybe<HouseholdInviteUpdateInput>;
+  id: Scalars['ID']['input'];
+};
+
+export type HouseholdMember = {
+  __typename?: 'HouseholdMember';
+  host: Host;
+  isManager: Scalars['Boolean']['output'];
+  isMe: Scalars['Boolean']['output'];
+};
+
+export type InviteHouseholdMemberInput = {
+  hostLocationId: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
+  phone: Scalars['String']['input'];
+  receivesApprovals?: InputMaybe<Scalars['Boolean']['input']>;
+  relation: HouseholdInviteRelationType;
+};
+
 export type LogDeliveryInput = {
   clientRequestId?: InputMaybe<Scalars['String']['input']>;
   courier?: InputMaybe<Scalars['String']['input']>;
@@ -3799,6 +4372,14 @@ export type Mutation = {
   createHostLocations?: Maybe<Array<Maybe<HostLocation>>>;
   /**  Create multiple Host items.  */
   createHosts?: Maybe<Array<Maybe<Host>>>;
+  /**  Create a single HouseholdInvite item.  */
+  createHouseholdInvite?: Maybe<HouseholdInvite>;
+  /**  Create a single HouseholdInviteHistoryRecord item.  */
+  createHouseholdInviteHistoryRecord?: Maybe<HouseholdInviteHistoryRecord>;
+  /**  Create multiple HouseholdInviteHistoryRecord items.  */
+  createHouseholdInviteHistoryRecords?: Maybe<Array<Maybe<HouseholdInviteHistoryRecord>>>;
+  /**  Create multiple HouseholdInvite items.  */
+  createHouseholdInvites?: Maybe<Array<Maybe<HouseholdInvite>>>;
   /**  Create a single Pass item.  */
   createPass?: Maybe<Pass>;
   /**  Create a single PassHistoryRecord item.  */
@@ -3923,6 +4504,14 @@ export type Mutation = {
   deleteHostLocations?: Maybe<Array<Maybe<HostLocation>>>;
   /**  Delete multiple Host items by ID.  */
   deleteHosts?: Maybe<Array<Maybe<Host>>>;
+  /**  Delete a single HouseholdInvite item by ID.  */
+  deleteHouseholdInvite?: Maybe<HouseholdInvite>;
+  /**  Delete a single HouseholdInviteHistoryRecord item by ID.  */
+  deleteHouseholdInviteHistoryRecord?: Maybe<HouseholdInviteHistoryRecord>;
+  /**  Delete multiple HouseholdInviteHistoryRecord items by ID.  */
+  deleteHouseholdInviteHistoryRecords?: Maybe<Array<Maybe<HouseholdInviteHistoryRecord>>>;
+  /**  Delete multiple HouseholdInvite items by ID.  */
+  deleteHouseholdInvites?: Maybe<Array<Maybe<HouseholdInvite>>>;
   /**  Delete a single Pass item by ID.  */
   deletePass?: Maybe<Pass>;
   /**  Delete a single PassHistoryRecord item by ID.  */
@@ -3981,14 +4570,22 @@ export type Mutation = {
   deleteVisits?: Maybe<Array<Maybe<Visit>>>;
   /** Starts guard duty on a shared phone at a gate with the gate PIN */
   guardDutyLogin: AuthResult;
+  /** The manager invites someone by phone; they join when that phone signs in. Inviting again refreshes the pending invite */
+  inviteHouseholdMember: HouseholdInvite;
   /** The guard logs a parcel left at the gate. The hosts get a push with the collection code */
   logDelivery: Delivery;
   /** The guard marks someone on the inside list as gone */
   markExit: EntryLog;
+  /** A host of the parcel's flat/department gets a new collection code (e.g. after 5 wrong codes voided the old one) */
+  regenerateCollectionOtp: Delivery;
   /** Registers (or moves) a push token for the signed-in user */
   registerPushDevice: PushDevice;
+  /** The manager removes a member: they stop getting approvals and pushes at once, and lose access on their next request */
+  removeHouseholdMember: Host;
   /** A host revokes one of their passes */
   revokeGuestPass: Pass;
+  /** The manager withdraws a pending invite */
+  revokeHouseholdInvite: HouseholdInvite;
   unauthenticateUser?: Maybe<UnauthenticateUserOutput>;
   /**  Update a single Attendance item by ID.  */
   updateAttendance?: Maybe<Attendance>;
@@ -4055,6 +4652,16 @@ export type Mutation = {
   updateHostLocations?: Maybe<Array<Maybe<HostLocation>>>;
   /**  Update multiple Host items by ID.  */
   updateHosts?: Maybe<Array<Maybe<Host>>>;
+  /**  Update a single HouseholdInvite item by ID.  */
+  updateHouseholdInvite?: Maybe<HouseholdInvite>;
+  /**  Update a single HouseholdInviteHistoryRecord item by ID.  */
+  updateHouseholdInviteHistoryRecord?: Maybe<HouseholdInviteHistoryRecord>;
+  /**  Update multiple HouseholdInviteHistoryRecord items by ID.  */
+  updateHouseholdInviteHistoryRecords?: Maybe<Array<Maybe<HouseholdInviteHistoryRecord>>>;
+  /**  Update multiple HouseholdInvite items by ID.  */
+  updateHouseholdInvites?: Maybe<Array<Maybe<HouseholdInvite>>>;
+  /** The manager changes whether a member approves visitors and their place in the escalation order (1 = manager, asked first) */
+  updateHouseholdMember: Host;
   /**  Update a single Pass item by ID.  */
   updatePass?: Maybe<Pass>;
   /**  Update a single PassHistoryRecord item by ID.  */
@@ -4309,6 +4916,26 @@ export type MutationCreateHostLocationsArgs = {
 
 export type MutationCreateHostsArgs = {
   data?: InputMaybe<Array<InputMaybe<HostsCreateInput>>>;
+};
+
+
+export type MutationCreateHouseholdInviteArgs = {
+  data?: InputMaybe<HouseholdInviteCreateInput>;
+};
+
+
+export type MutationCreateHouseholdInviteHistoryRecordArgs = {
+  data?: InputMaybe<HouseholdInviteHistoryRecordCreateInput>;
+};
+
+
+export type MutationCreateHouseholdInviteHistoryRecordsArgs = {
+  data?: InputMaybe<Array<InputMaybe<HouseholdInviteHistoryRecordsCreateInput>>>;
+};
+
+
+export type MutationCreateHouseholdInvitesArgs = {
+  data?: InputMaybe<Array<InputMaybe<HouseholdInvitesCreateInput>>>;
 };
 
 
@@ -4622,6 +5249,26 @@ export type MutationDeleteHostsArgs = {
 };
 
 
+export type MutationDeleteHouseholdInviteArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteHouseholdInviteHistoryRecordArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteHouseholdInviteHistoryRecordsArgs = {
+  ids?: InputMaybe<Array<Scalars['ID']['input']>>;
+};
+
+
+export type MutationDeleteHouseholdInvitesArgs = {
+  ids?: InputMaybe<Array<Scalars['ID']['input']>>;
+};
+
+
 export type MutationDeletePassArgs = {
   id: Scalars['ID']['input'];
 };
@@ -4767,6 +5414,11 @@ export type MutationGuardDutyLoginArgs = {
 };
 
 
+export type MutationInviteHouseholdMemberArgs = {
+  data: InviteHouseholdMemberInput;
+};
+
+
 export type MutationLogDeliveryArgs = {
   data: LogDeliveryInput;
 };
@@ -4777,13 +5429,28 @@ export type MutationMarkExitArgs = {
 };
 
 
+export type MutationRegenerateCollectionOtpArgs = {
+  data: RegenerateCollectionOtpInput;
+};
+
+
 export type MutationRegisterPushDeviceArgs = {
   data: RegisterPushDeviceInput;
 };
 
 
+export type MutationRemoveHouseholdMemberArgs = {
+  data: RemoveHouseholdMemberInput;
+};
+
+
 export type MutationRevokeGuestPassArgs = {
   data: RevokeGuestPassInput;
+};
+
+
+export type MutationRevokeHouseholdInviteArgs = {
+  data: RevokeHouseholdInviteInput;
 };
 
 
@@ -4965,6 +5632,33 @@ export type MutationUpdateHostLocationsArgs = {
 
 export type MutationUpdateHostsArgs = {
   data?: InputMaybe<Array<InputMaybe<HostsUpdateInput>>>;
+};
+
+
+export type MutationUpdateHouseholdInviteArgs = {
+  data?: InputMaybe<HouseholdInviteUpdateInput>;
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationUpdateHouseholdInviteHistoryRecordArgs = {
+  data?: InputMaybe<HouseholdInviteHistoryRecordUpdateInput>;
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationUpdateHouseholdInviteHistoryRecordsArgs = {
+  data?: InputMaybe<Array<InputMaybe<HouseholdInviteHistoryRecordsUpdateInput>>>;
+};
+
+
+export type MutationUpdateHouseholdInvitesArgs = {
+  data?: InputMaybe<Array<InputMaybe<HouseholdInvitesUpdateInput>>>;
+};
+
+
+export type MutationUpdateHouseholdMemberArgs = {
+  data: UpdateHouseholdMemberInput;
 };
 
 
@@ -5816,6 +6510,28 @@ export type PassesUpdateInput = {
   id: Scalars['ID']['input'];
 };
 
+export type PilotMetrics = {
+  __typename?: 'PilotMetrics';
+  activeGuardDevices: Scalars['Int']['output'];
+  approvalResponseP50Sec?: Maybe<Scalars['Float']['output']>;
+  approvalResponseP90Sec?: Maybe<Scalars['Float']['output']>;
+  decidedWithinTimeoutShare?: Maybe<Scalars['Float']['output']>;
+  deliveriesCollected: Scalars['Int']['output'];
+  deliveriesLogged: Scalars['Int']['output'];
+  entriesByDay: Scalars['JSON']['output'];
+  from: Scalars['String']['output'];
+  hostsSignedIn: Scalars['Int']['output'];
+  hostsTotal: Scalars['Int']['output'];
+  noResponseShare?: Maybe<Scalars['Float']['output']>;
+  passEntries: Scalars['Int']['output'];
+  regularVisitorEntries: Scalars['Int']['output'];
+  siteId: Scalars['ID']['output'];
+  to: Scalars['String']['output'];
+  visitsByOutcome: Scalars['JSON']['output'];
+  visitsByPurpose: Scalars['JSON']['output'];
+  visitsTotal: Scalars['Int']['output'];
+};
+
 /**  A phone that receives gate pushes (FCM token on Android, APNs token on iOS). Written by registerPushDevice  */
 export type PushDevice = {
   __typename?: 'PushDevice';
@@ -6255,6 +6971,10 @@ export type Query = {
   HostLocation?: Maybe<HostLocation>;
   /**  Search for the HostLocationHistoryRecord item with the matching ID.  */
   HostLocationHistoryRecord?: Maybe<HostLocationHistoryRecord>;
+  /**  Search for the HouseholdInvite item with the matching ID.  */
+  HouseholdInvite?: Maybe<HouseholdInvite>;
+  /**  Search for the HouseholdInviteHistoryRecord item with the matching ID.  */
+  HouseholdInviteHistoryRecord?: Maybe<HouseholdInviteHistoryRecord>;
   /**  Search for the Pass item with the matching ID.  */
   Pass?: Maybe<Pass>;
   /**  Search for the PassHistoryRecord item with the matching ID.  */
@@ -6315,6 +7035,10 @@ export type Query = {
   _HostLocationsMeta?: Maybe<_ListMeta>;
   /**  Retrieve the meta-data for the Host list.  */
   _HostsMeta?: Maybe<_ListMeta>;
+  /**  Retrieve the meta-data for the HouseholdInviteHistoryRecord list.  */
+  _HouseholdInviteHistoryRecordsMeta?: Maybe<_ListMeta>;
+  /**  Retrieve the meta-data for the HouseholdInvite list.  */
+  _HouseholdInvitesMeta?: Maybe<_ListMeta>;
   /**  Retrieve the meta-data for the PassHistoryRecord list.  */
   _PassHistoryRecordsMeta?: Maybe<_ListMeta>;
   /**  Retrieve the meta-data for the Pass list.  */
@@ -6375,6 +7099,10 @@ export type Query = {
   _allHostLocationsMeta?: Maybe<_QueryMeta>;
   /**  Perform a meta-query on all Host items which match the where clause.  */
   _allHostsMeta?: Maybe<_QueryMeta>;
+  /**  Perform a meta-query on all HouseholdInviteHistoryRecord items which match the where clause.  */
+  _allHouseholdInviteHistoryRecordsMeta?: Maybe<_QueryMeta>;
+  /**  Perform a meta-query on all HouseholdInvite items which match the where clause.  */
+  _allHouseholdInvitesMeta?: Maybe<_QueryMeta>;
   /**  Perform a meta-query on all PassHistoryRecord items which match the where clause.  */
   _allPassHistoryRecordsMeta?: Maybe<_QueryMeta>;
   /**  Perform a meta-query on all Pass items which match the where clause.  */
@@ -6437,6 +7165,10 @@ export type Query = {
   allHostLocations?: Maybe<Array<Maybe<HostLocation>>>;
   /**  Search for all Host items which match the where clause.  */
   allHosts?: Maybe<Array<Maybe<Host>>>;
+  /**  Search for all HouseholdInviteHistoryRecord items which match the where clause.  */
+  allHouseholdInviteHistoryRecords?: Maybe<Array<Maybe<HouseholdInviteHistoryRecord>>>;
+  /**  Search for all HouseholdInvite items which match the where clause.  */
+  allHouseholdInvites?: Maybe<Array<Maybe<HouseholdInvite>>>;
   /**  Search for all PassHistoryRecord items which match the where clause.  */
   allPassHistoryRecords?: Maybe<Array<Maybe<PassHistoryRecord>>>;
   /**  Search for all Pass items which match the where clause.  */
@@ -6471,12 +7203,16 @@ export type Query = {
   attendanceMonth: AttendanceMonth;
   authenticatedUser?: Maybe<User>;
   /** Hosts of a location, in escalation order. Guards get phones only once a visit there escalated past level 1 or ended no_response in the last 30 minutes */
-  hostsForLocation: Array<Host>;
+  hostsForLocation: Array<HostContact>;
+  /** The hosts of a flat or department, managers first. For its members and site admins */
+  householdMembers: Array<HouseholdMember>;
   /** Open entries (no exit yet) at the gate's site, newest first */
   insideNow: Array<EntryLog>;
   me?: Maybe<Me>;
   /** Hashed passes and regular-visitor codes valid in the next 24 hours, for offline checks on the guard phone */
   offlineSnapshot: OfflineSnapshot;
+  /** Pilot numbers for one site over [from, to): approval response times, outcomes, entries, adoption. Site admins only */
+  pilotMetrics: PilotMetrics;
 };
 
 
@@ -6557,6 +7293,16 @@ export type QueryHostLocationArgs = {
 
 export type QueryHostLocationHistoryRecordArgs = {
   where: HostLocationHistoryRecordWhereUniqueInput;
+};
+
+
+export type QueryHouseholdInviteArgs = {
+  where: HouseholdInviteWhereUniqueInput;
+};
+
+
+export type QueryHouseholdInviteHistoryRecordArgs = {
+  where: HouseholdInviteHistoryRecordWhereUniqueInput;
 };
 
 
@@ -6787,6 +7533,26 @@ export type Query_AllHostsMetaArgs = {
   skip?: InputMaybe<Scalars['Int']['input']>;
   sortBy?: InputMaybe<Array<SortHostsBy>>;
   where?: InputMaybe<HostWhereInput>;
+};
+
+
+export type Query_AllHouseholdInviteHistoryRecordsMetaArgs = {
+  first?: InputMaybe<Scalars['Int']['input']>;
+  orderBy?: InputMaybe<Scalars['String']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  skip?: InputMaybe<Scalars['Int']['input']>;
+  sortBy?: InputMaybe<Array<SortHouseholdInviteHistoryRecordsBy>>;
+  where?: InputMaybe<HouseholdInviteHistoryRecordWhereInput>;
+};
+
+
+export type Query_AllHouseholdInvitesMetaArgs = {
+  first?: InputMaybe<Scalars['Int']['input']>;
+  orderBy?: InputMaybe<Scalars['String']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  skip?: InputMaybe<Scalars['Int']['input']>;
+  sortBy?: InputMaybe<Array<SortHouseholdInvitesBy>>;
+  where?: InputMaybe<HouseholdInviteWhereInput>;
 };
 
 
@@ -7095,6 +7861,26 @@ export type QueryAllHostsArgs = {
 };
 
 
+export type QueryAllHouseholdInviteHistoryRecordsArgs = {
+  first?: InputMaybe<Scalars['Int']['input']>;
+  orderBy?: InputMaybe<Scalars['String']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  skip?: InputMaybe<Scalars['Int']['input']>;
+  sortBy?: InputMaybe<Array<SortHouseholdInviteHistoryRecordsBy>>;
+  where?: InputMaybe<HouseholdInviteHistoryRecordWhereInput>;
+};
+
+
+export type QueryAllHouseholdInvitesArgs = {
+  first?: InputMaybe<Scalars['Int']['input']>;
+  orderBy?: InputMaybe<Scalars['String']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  skip?: InputMaybe<Scalars['Int']['input']>;
+  sortBy?: InputMaybe<Array<SortHouseholdInvitesBy>>;
+  where?: InputMaybe<HouseholdInviteWhereInput>;
+};
+
+
 export type QueryAllPassHistoryRecordsArgs = {
   first?: InputMaybe<Scalars['Int']['input']>;
   orderBy?: InputMaybe<Scalars['String']['input']>;
@@ -7246,6 +8032,11 @@ export type QueryHostsForLocationArgs = {
 };
 
 
+export type QueryHouseholdMembersArgs = {
+  hostLocationId: Scalars['ID']['input'];
+};
+
+
 export type QueryInsideNowArgs = {
   gateId: Scalars['ID']['input'];
 };
@@ -7253,6 +8044,17 @@ export type QueryInsideNowArgs = {
 
 export type QueryOfflineSnapshotArgs = {
   gateId: Scalars['ID']['input'];
+};
+
+
+export type QueryPilotMetricsArgs = {
+  from: Scalars['String']['input'];
+  siteId: Scalars['ID']['input'];
+  to: Scalars['String']['input'];
+};
+
+export type RegenerateCollectionOtpInput = {
+  deliveryId: Scalars['ID']['input'];
 };
 
 export type RegisterPushDeviceInput = {
@@ -7876,8 +8678,16 @@ export type RegularVisitorsUpdateInput = {
   id: Scalars['ID']['input'];
 };
 
+export type RemoveHouseholdMemberInput = {
+  hostId: Scalars['ID']['input'];
+};
+
 export type RevokeGuestPassInput = {
   passId: Scalars['ID']['input'];
+};
+
+export type RevokeHouseholdInviteInput = {
+  inviteId: Scalars['ID']['input'];
 };
 
 export enum Role {
@@ -7921,6 +8731,8 @@ export type Site = {
   /**  Data structure Version  */
   dv?: Maybe<Scalars['Int']['output']>;
   id: Scalars['ID']['output'];
+  /**  True when the signed-in user may manage this site (admin, support, or a SiteAdmin of it). For the admin screens' site picker  */
+  isAdministeredByMe?: Maybe<Scalars['Boolean']['output']>;
   /**  How many escalation levels before a visit becomes no_response (1 = primary host only)  */
   maxEscalationLevel?: Maybe<Scalars['Int']['output']>;
   /**  Display name, e.g. "Green Park Society"  */
@@ -9181,6 +9993,80 @@ export enum SortHostsBy {
   VDesc = 'v_DESC'
 }
 
+export enum SortHouseholdInviteHistoryRecordsBy {
+  AcceptedAtAsc = 'acceptedAt_ASC',
+  AcceptedAtDesc = 'acceptedAt_DESC',
+  CreatedAtAsc = 'createdAt_ASC',
+  CreatedAtDesc = 'createdAt_DESC',
+  DeletedAtAsc = 'deletedAt_ASC',
+  DeletedAtDesc = 'deletedAt_DESC',
+  DvAsc = 'dv_ASC',
+  DvDesc = 'dv_DESC',
+  ExpiresAtAsc = 'expiresAt_ASC',
+  ExpiresAtDesc = 'expiresAt_DESC',
+  HistoryActionAsc = 'history_action_ASC',
+  HistoryActionDesc = 'history_action_DESC',
+  HistoryDateAsc = 'history_date_ASC',
+  HistoryDateDesc = 'history_date_DESC',
+  IdAsc = 'id_ASC',
+  IdDesc = 'id_DESC',
+  InvitedNameAsc = 'invitedName_ASC',
+  InvitedNameDesc = 'invitedName_DESC',
+  InvitedPhoneAsc = 'invitedPhone_ASC',
+  InvitedPhoneDesc = 'invitedPhone_DESC',
+  ReceivesApprovalsAsc = 'receivesApprovals_ASC',
+  ReceivesApprovalsDesc = 'receivesApprovals_DESC',
+  RelationAsc = 'relation_ASC',
+  RelationDesc = 'relation_DESC',
+  StatusAsc = 'status_ASC',
+  StatusDesc = 'status_DESC',
+  UpdatedAtAsc = 'updatedAt_ASC',
+  UpdatedAtDesc = 'updatedAt_DESC',
+  VAsc = 'v_ASC',
+  VDesc = 'v_DESC'
+}
+
+export enum SortHouseholdInvitesBy {
+  AcceptedAtAsc = 'acceptedAt_ASC',
+  AcceptedAtDesc = 'acceptedAt_DESC',
+  AcceptedHostAsc = 'acceptedHost_ASC',
+  AcceptedHostDesc = 'acceptedHost_DESC',
+  CreatedAtAsc = 'createdAt_ASC',
+  CreatedAtDesc = 'createdAt_DESC',
+  CreatedByAsc = 'createdBy_ASC',
+  CreatedByDesc = 'createdBy_DESC',
+  DeletedAtAsc = 'deletedAt_ASC',
+  DeletedAtDesc = 'deletedAt_DESC',
+  DvAsc = 'dv_ASC',
+  DvDesc = 'dv_DESC',
+  ExpiresAtAsc = 'expiresAt_ASC',
+  ExpiresAtDesc = 'expiresAt_DESC',
+  HostLocationAsc = 'hostLocation_ASC',
+  HostLocationDesc = 'hostLocation_DESC',
+  IdAsc = 'id_ASC',
+  IdDesc = 'id_DESC',
+  InvitedByAsc = 'invitedBy_ASC',
+  InvitedByDesc = 'invitedBy_DESC',
+  InvitedNameAsc = 'invitedName_ASC',
+  InvitedNameDesc = 'invitedName_DESC',
+  InvitedPhoneAsc = 'invitedPhone_ASC',
+  InvitedPhoneDesc = 'invitedPhone_DESC',
+  ReceivesApprovalsAsc = 'receivesApprovals_ASC',
+  ReceivesApprovalsDesc = 'receivesApprovals_DESC',
+  RelationAsc = 'relation_ASC',
+  RelationDesc = 'relation_DESC',
+  SiteAsc = 'site_ASC',
+  SiteDesc = 'site_DESC',
+  StatusAsc = 'status_ASC',
+  StatusDesc = 'status_DESC',
+  UpdatedAtAsc = 'updatedAt_ASC',
+  UpdatedAtDesc = 'updatedAt_DESC',
+  UpdatedByAsc = 'updatedBy_ASC',
+  UpdatedByDesc = 'updatedBy_DESC',
+  VAsc = 'v_ASC',
+  VDesc = 'v_DESC'
+}
+
 export enum SortPassHistoryRecordsBy {
   CodeAsc = 'code_ASC',
   CodeDesc = 'code_DESC',
@@ -9522,6 +10408,8 @@ export enum SortUserHistoryRecordsBy {
   IsAdminDesc = 'isAdmin_DESC',
   IsSupportAsc = 'isSupport_ASC',
   IsSupportDesc = 'isSupport_DESC',
+  LastSignInAtAsc = 'lastSignInAt_ASC',
+  LastSignInAtDesc = 'lastSignInAt_DESC',
   NameAsc = 'name_ASC',
   NameDesc = 'name_DESC',
   PasswordAsc = 'password_ASC',
@@ -9555,6 +10443,8 @@ export enum SortUsersBy {
   IsAdminDesc = 'isAdmin_DESC',
   IsSupportAsc = 'isSupport_ASC',
   IsSupportDesc = 'isSupport_DESC',
+  LastSignInAtAsc = 'lastSignInAt_ASC',
+  LastSignInAtDesc = 'lastSignInAt_DESC',
   NameAsc = 'name_ASC',
   NameDesc = 'name_DESC',
   PhoneAsc = 'phone_ASC',
@@ -9653,6 +10543,12 @@ export enum SortVisitsBy {
   VisitorPhoneDesc = 'visitorPhone_DESC'
 }
 
+export type UpdateHouseholdMemberInput = {
+  escalationOrder?: InputMaybe<Scalars['Int']['input']>;
+  hostId: Scalars['ID']['input'];
+  receivesApprovals?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
 /**  Users authorized by oidc auth  */
 export type User = {
   __typename?: 'User';
@@ -9679,6 +10575,8 @@ export type User = {
   isAdmin?: Maybe<Scalars['Boolean']['output']>;
   /**  Whether the user support or not  */
   isSupport?: Maybe<Scalars['Boolean']['output']>;
+  /**  Last sign-in to the Resident or Guard app (pilot adoption metrics)  */
+  lastSignInAt?: Maybe<Scalars['String']['output']>;
   /**  The user's name  */
   name?: Maybe<Scalars['String']['output']>;
   newId?: Maybe<Scalars['String']['output']>;
@@ -9705,6 +10603,7 @@ export type UserCreateInput = {
   email?: InputMaybe<Scalars['String']['input']>;
   isAdmin?: InputMaybe<Scalars['Boolean']['input']>;
   isSupport?: InputMaybe<Scalars['Boolean']['input']>;
+  lastSignInAt?: InputMaybe<Scalars['String']['input']>;
   name?: InputMaybe<Scalars['String']['input']>;
   newId?: InputMaybe<Scalars['String']['input']>;
   password?: InputMaybe<Scalars['String']['input']>;
@@ -9739,6 +10638,7 @@ export type UserHistoryRecord = {
   id: Scalars['ID']['output'];
   isAdmin?: Maybe<Scalars['Boolean']['output']>;
   isSupport?: Maybe<Scalars['Boolean']['output']>;
+  lastSignInAt?: Maybe<Scalars['String']['output']>;
   name?: Maybe<Scalars['String']['output']>;
   newId?: Maybe<Scalars['JSON']['output']>;
   password?: Maybe<Scalars['String']['output']>;
@@ -9762,6 +10662,7 @@ export type UserHistoryRecordCreateInput = {
   history_id?: InputMaybe<Scalars['String']['input']>;
   isAdmin?: InputMaybe<Scalars['Boolean']['input']>;
   isSupport?: InputMaybe<Scalars['Boolean']['input']>;
+  lastSignInAt?: InputMaybe<Scalars['String']['input']>;
   name?: InputMaybe<Scalars['String']['input']>;
   newId?: InputMaybe<Scalars['JSON']['input']>;
   password?: InputMaybe<Scalars['String']['input']>;
@@ -9791,6 +10692,7 @@ export type UserHistoryRecordUpdateInput = {
   history_id?: InputMaybe<Scalars['String']['input']>;
   isAdmin?: InputMaybe<Scalars['Boolean']['input']>;
   isSupport?: InputMaybe<Scalars['Boolean']['input']>;
+  lastSignInAt?: InputMaybe<Scalars['String']['input']>;
   name?: InputMaybe<Scalars['String']['input']>;
   newId?: InputMaybe<Scalars['JSON']['input']>;
   password?: InputMaybe<Scalars['String']['input']>;
@@ -9879,6 +10781,14 @@ export type UserHistoryRecordWhereInput = {
   isAdmin_not?: InputMaybe<Scalars['Boolean']['input']>;
   isSupport?: InputMaybe<Scalars['Boolean']['input']>;
   isSupport_not?: InputMaybe<Scalars['Boolean']['input']>;
+  lastSignInAt?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_gt?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_gte?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  lastSignInAt_lt?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_lte?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_not?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   name?: InputMaybe<Scalars['String']['input']>;
   name_contains?: InputMaybe<Scalars['String']['input']>;
   name_contains_i?: InputMaybe<Scalars['String']['input']>;
@@ -10017,6 +10927,7 @@ export type UserUpdateInput = {
   email?: InputMaybe<Scalars['String']['input']>;
   isAdmin?: InputMaybe<Scalars['Boolean']['input']>;
   isSupport?: InputMaybe<Scalars['Boolean']['input']>;
+  lastSignInAt?: InputMaybe<Scalars['String']['input']>;
   name?: InputMaybe<Scalars['String']['input']>;
   newId?: InputMaybe<Scalars['String']['input']>;
   password?: InputMaybe<Scalars['String']['input']>;
@@ -10087,6 +10998,14 @@ export type UserWhereInput = {
   isAdmin_not?: InputMaybe<Scalars['Boolean']['input']>;
   isSupport?: InputMaybe<Scalars['Boolean']['input']>;
   isSupport_not?: InputMaybe<Scalars['Boolean']['input']>;
+  lastSignInAt?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_gt?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_gte?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  lastSignInAt_lt?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_lte?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_not?: InputMaybe<Scalars['String']['input']>;
+  lastSignInAt_not_in?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   name?: InputMaybe<Scalars['String']['input']>;
   name_contains?: InputMaybe<Scalars['String']['input']>;
   name_contains_i?: InputMaybe<Scalars['String']['input']>;
