@@ -69,6 +69,17 @@ async function buildMe (context, user) {
  * Creates or reuses the HostLocation and Host rows for every Condo unit of the resident
  * whose property belongs to a gate Site.
  */
+/**
+ * Hosts created ahead of sign-in (an HR import, an admin, a seed) carry the person's Condo id but no
+ * gate user yet. Link them to the user who just signed in with that Condo id.
+ */
+async function linkHostsByCondoUserId (context, user, condoUser) {
+    const hosts = await find('Host', { condoUserId: condoUser.id, deletedAt: null })
+    for (const host of hosts) {
+        if (host.user !== user.id) await utils().Host.update(context, host.id, { ...DV_SENDER, user: { connect: { id: user.id } } })
+    }
+}
+
 async function syncResidentHosts (context, user, condoUser, units) {
     for (const unit of units) {
         const propertyId = unit.property && unit.property.id
@@ -165,6 +176,7 @@ const GateAuthService = new GQLCustomSchema('GateAuthService', {
                     user = await getById('User', created.id)
                 }
                 await syncResidentHosts(context, user, condoUser, units)
+                await linkHostsByCondoUserId(context, user, condoUser)
 
                 const me = await buildMe(context, user)
                 const token = await issueTokenFor(context, user, me, 'authenticateWithCondoToken', AUTH_OP)

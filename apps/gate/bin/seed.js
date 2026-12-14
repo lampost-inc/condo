@@ -4,15 +4,26 @@
  *   node bin/seed.js society     # 1 society, 2 gates, 40 flats in 2 towers, 2-3 residents per flat, 6 daily help
  *   node bin/seed.js factory     # 1 plant, 2 gates, 6 departments, 60 employees with heads, 10 contract workers
  *   node bin/seed.js all
+ *   node bin/seed.js contract            # the mock server's society seed (contracts/mock-server/src/seed.js), same names and codes
+ *   node bin/seed.js contract-factory    # the mock server's factory seed
+ *
+ * The contract seeds give every gate the PIN 1234, set the mock's daily-help codes, store Condo ids
+ * that the development sign-in understands (demo-resident-<n>, contracts/CHANGES-2.0.md) and write
+ * apps/gate/.seed-ids.<seed>.json, which maps the mock's readable ids to the real ones for the
+ * contract tests. SEED_APPROVAL_TIMEOUT_SEC shortens the sites' approval timeout for escalation tests.
  *
  * Every gate gets a duty PIN. A demo site admin and a demo resident/employee with email +
  * password are created so the admin pages and the API can be tried without Condo.
  * Seeding the same site name twice does nothing. Credentials are printed once.
  */
+const crypto = require('crypto')
+const fs = require('fs')
 const path = require('path')
+const { pathToFileURL } = require('url')
 
 const dayjs = require('dayjs')
 
+const { getDatabaseAdapter } = require('@open-condo/keystone/databaseAdapters/utils')
 const { prepareKeystoneExpressApp } = require('@open-condo/keystone/prepareKeystoneApp')
 const { find } = require('@open-condo/keystone/schema')
 const { getRandomString } = require('@open-condo/keystone/test.utils')
@@ -175,12 +186,97 @@ async function seedFactory (context) {
     }
 }
 
+/* ------------------------------------------------------------ contract seeds */
+
+/** The mock's readable Condo ids as UUIDs; condo-user-<n> matches the development sign-in. */
+function condoUuid (value) {
+    if (!value) return null
+    const user = /^condo-user-(\d+)$/.exec(value)
+    if (user) return `00000000-0000-4000-8000-${user[1].padStart(12, '0')}`
+    const hex = crypto.createHash('md5').update(String(value)).digest('hex')
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+async function seedFromMock (keystone, context, which) {
+    const mockSeed = await import(pathToFileURL(path.resolve(__dirname, '../../../contracts/mock-server/src/seed.js')).href)
+    const data = which === 'contract-factory' ? mockSeed.seedFactory() : mockSeed.seedSociety()
+    const ids = {}
+    const timeout = process.env.SEED_APPROVAL_TIMEOUT_SEC ? Number(process.env.SEED_APPROVAL_TIMEOUT_SEC) : null
+    for (const s of data.sites) {
+        const [existing] = await find('Site', { name: s.name, deletedAt: null })
+        if (existing) throw new Error(`Site "${s.name}" already exists: use a fresh database for the contract seed`)
+        const site = await Site.create(context, {
+            ...DV_SENDER,
+            name: s.name,
+            siteType: s.siteType,
+            timezone: s.timezone,
+            condoOrganizationId: condoUuid(s.condoOrganizationId),
+            condoPropertyId: condoUuid(s.condoPropertyId),
+            approvalTimeoutSec: timeout || s.approvalTimeoutSec,
+            maxEscalationLevel: s.maxEscalationLevel,
+            visitorDataRetentionDays: s.visitorDataRetentionDays,
+        })
+        ids[s.id] = site.id
+    }
+    for (const g of data.gates) {
+        const gate = await Gate.create(context, { ...DV_SENDER, site: { connect: { id: ids[g.siteId] } }, name: g.name, isActive: g.isActive })
+        await GuardPin.create(context, { ...DV_SENDER, gate: { connect: { id: gate.id } }, pinHash: '1234', label: 'Contract seed PIN' })
+        ids[g.id] = gate.id
+    }
+    for (const l of data.hostLocations) {
+        const location = await HostLocation.create(context, {
+            ...DV_SENDER,
+            site: { connect: { id: ids[l.siteId] } },
+            name: l.name,
+            condoPropertyId: condoUuid(l.condoPropertyId),
+            condoUnitName: l.condoUnitName,
+            condoUnitType: l.condoUnitType,
+        })
+        ids[l.id] = location.id
+    }
+    for (const h of data.hosts) {
+        const host = await Host.create(context, {
+            ...DV_SENDER,
+            site: { connect: { id: ids[h.siteId] } },
+            hostLocation: { connect: { id: ids[h.hostLocationId] } },
+            name: h.name,
+            phone: h.phone,
+            condoUserId: condoUuid(h.condoUserId),
+            escalationOrder: h.escalationOrder,
+            receivesApprovals: h.receivesApprovals,
+            isLocationHead: h.isLocationHead,
+        })
+        ids[h.id] = host.id
+    }
+    const knex = getDatabaseAdapter(keystone).knex
+    for (const r of data.regularVisitors) {
+        const rv = await RegularVisitor.create(context, {
+            ...DV_SENDER,
+            site: { connect: { id: ids[r.siteId] } },
+            name: r.name,
+            phone: r.phone,
+            role: r.role,
+            hostLocations: { connect: r.hostLocationIds.map(id => ({ id: ids[id] })) },
+            permitExpiresOn: r.permitExpiresOn,
+            entryAlertsEnabled: r.entryAlertsEnabled,
+            isActive: r.isActive,
+        })
+        // the codes are generated on create; the contract seed needs the mock's fixed ones
+        await knex('RegularVisitor').where({ id: rv.id }).update({ accessCode: r.accessCode, qrToken: r.qrToken })
+        ids[r.id] = rv.id
+    }
+    const file = path.resolve(__dirname, '..', `.seed-ids.${which}.json`)
+    fs.writeFileSync(file, JSON.stringify(ids, null, 2))
+    return { ids: Object.keys(ids).length, file, guardPin: '1234', approvalTimeoutSec: timeout || 'as in the mock seed' }
+}
+
 async function main ([what = 'all']) {
-    if (!['society', 'factory', 'all'].includes(what)) throw new Error('use: seed.js society|factory|all')
-    const { keystone: context } = await prepareKeystoneExpressApp(path.resolve(__dirname, '..', 'index.js'), {
+    if (!['society', 'factory', 'all', 'contract', 'contract-factory'].includes(what)) throw new Error('use: seed.js society|factory|all|contract|contract-factory')
+    const { keystone: context, keystone } = await prepareKeystoneExpressApp(path.resolve(__dirname, '..', 'index.js'), {
         excludeApps: ['NextApp', 'AdminUIApp', 'StitchSchemaMiddleware', 'RealtimeMiddleware', 'CondoOIDCMiddleware'],
     })
     const result = {}
+    if (what.startsWith('contract')) result[what] = await seedFromMock(keystone, context, what)
     if (what === 'society' || what === 'all') result.society = await seedSociety(context)
     if (what === 'factory' || what === 'all') result.factory = await seedFactory(context)
     console.info(JSON.stringify(result, null, 2))
