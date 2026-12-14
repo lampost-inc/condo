@@ -12,6 +12,8 @@ on:
 
 jobs:
   release:
+    # Upstream only: needs Condo's secrets, registry and runners (fork: pratiksardar/condo)
+    if: github.repository == 'open-condo-software/condo'
     runs-on: ubuntu-22.04
 
     strategy:

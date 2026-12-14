@@ -33,6 +33,8 @@ env:
 
 jobs:
   authorize:
+    # Upstream only: needs Condo's secrets, registry and runners (fork: pratiksardar/condo)
+    if: github.repository == 'open-condo-software/condo'
     name: Authorize PR
     runs-on: ubuntu-22.04
     environment:

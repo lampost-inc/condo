@@ -10,6 +10,8 @@ on:
 
 jobs:
   cleanup:
+    # Upstream only: needs Condo's secrets, registry and runners (fork: pratiksardar/condo)
+    if: github.repository == 'open-condo-software/condo'
     name: Cleanup
     runs-on: self-hosted
     env:
