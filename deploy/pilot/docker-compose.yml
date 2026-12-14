@@ -1,0 +1,288 @@
+# Single-VM pilot: Condo + Gate service + address service, PostgreSQL 16, Redis, Caddy (TLS).
+#
+#   cd deploy/pilot
+#   cp .env.example .env && ./bin/gen-secrets.sh >> .env   # then edit .env
+#   docker compose build
+#   docker compose up -d
+#
+# .env sets COMPOSE_PROFILES=localdb, which runs PostgreSQL here. For a managed PostgreSQL,
+# remove that line, create the three databases yourself and set CONDO_/GATE_/ADDRESS_DATABASE_URL.
+#
+# Start order: postgres + redis -> create-dbs -> *-migrate (one-shot) -> apps -> caddy.
+# Every app service runs the same image (apps/gate/Dockerfile) with a different command.
+
+name: society-pilot
+
+x-app: &app
+  image: ${IMAGE:-society-app:latest}
+  restart: unless-stopped
+  env_file: .env
+  networks: [internal]
+  logging: &logging
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+x-migrate: &migrate
+  image: ${IMAGE:-society-app:latest}
+  restart: "no"
+  env_file: .env
+  networks: [internal]
+  logging: *logging
+  depends_on: &migrate-deps
+    create-dbs:
+      condition: service_completed_successfully
+      required: false
+    redis:
+      condition: service_healthy
+
+# Per-app environment. Shared settings live in .env; these pick the right value per app.
+x-condo-env: &condo-env
+  NODE_ENV: production
+  PORT: "4006"
+  SERVER_URL: https://${CONDO_HOST}
+  DATABASE_URL: ${CONDO_DATABASE_URL:-postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/condo}
+  REDIS_URL: redis://redis:6379/0
+  COOKIE_SECRET: ${CONDO_COOKIE_SECRET}
+  DATA_ENCRYPTION_CONFIG: ${CONDO_DATA_ENCRYPTION_CONFIG}
+  DATA_ENCRYPTION_VERSION_ID: condo_1
+  ADDRESS_SERVICE_URL: https://${ADDRESS_HOST}
+  MEDIA_ROOT: /app/__media
+  FILE_FIELD_ADAPTER: ${FILE_FIELD_ADAPTER:-local}
+
+x-gate-env: &gate-env
+  NODE_ENV: production
+  PORT: "4040"
+  SERVER_URL: https://${GATE_HOST}
+  DATABASE_URL: ${GATE_DATABASE_URL:-postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/gate}
+  REDIS_URL: redis://redis:6379/40
+  COOKIE_SECRET: ${GATE_COOKIE_SECRET}
+  DATA_ENCRYPTION_CONFIG: ${GATE_DATA_ENCRYPTION_CONFIG}
+  DATA_ENCRYPTION_VERSION_ID: gate_1
+  CONDO_DOMAIN: https://${CONDO_HOST}
+  # Server-to-server calls stay on the internal network.
+  CONDO_API_URL: http://condo:4006/admin/api
+  MEDIA_ROOT: /app/__media
+  FILE_FIELD_ADAPTER: ${FILE_FIELD_ADAPTER:-local}
+  # Never enable demo sign-in on a real deployment.
+  GATE_DEV_FAKE_CONDO: "false"
+
+x-address-env: &address-env
+  NODE_ENV: production
+  PORT: "4100"
+  SERVER_URL: https://${ADDRESS_HOST}
+  DATABASE_URL: ${ADDRESS_DATABASE_URL:-postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/address}
+  REDIS_URL: redis://redis:6379/20
+  COOKIE_SECRET: ${ADDRESS_COOKIE_SECRET}
+  PROVIDER: ${ADDRESS_PROVIDER:-google}
+  # Any non-empty value turns OIDC sign-in for the address service admin UI off (the app
+  # treats "false" as set too). Set ADDRESS_DISABLE_OIDC_AUTH= (empty) and OIDC_CONFIG to use
+  # Condo sign-in instead.
+  DISABLE_OIDC_AUTH: ${ADDRESS_DISABLE_OIDC_AUTH-true}
+  OIDC_CONFIG: ${ADDRESS_OIDC_CONFIG:-}
+
+services:
+  # ---------------------------------------------------------------- data
+  postgres:
+    image: postgres:16.8
+    profiles: [localdb]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    command: >
+      postgres
+        -c max_connections=300
+        -c shared_buffers=1GB
+        -c effective_cache_size=3GB
+        -c work_mem=16MB
+        -c statement_timeout=30s
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: 3g }
+    logging: *logging
+
+  # Creates the three databases on first boot (idempotent). Local postgres only.
+  create-dbs:
+    image: postgres:16.8
+    profiles: [localdb]
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        for db in condo gate address; do
+          psql -tAc "SELECT 1 FROM pg_database WHERE datname='$$db'" | grep -q 1 || createdb "$$db";
+        done
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+    logging: *logging
+
+  redis:
+    image: redis:6.2
+    restart: unless-stopped
+    # Condo, gate and the address service use separate database indexes (0, 40, 20).
+    command: ["redis-server", "--databases", "64", "--appendonly", "yes", "--maxmemory", "768mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redisdata:/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: 1g }
+    logging: *logging
+
+  # ---------------------------------------------------------------- migrations (one-shot)
+  condo-migrate:
+    <<: *migrate
+    environment: *condo-env
+    command: ["yarn", "workspace", "@app/condo", "migrate"]
+
+  address-migrate:
+    <<: *migrate
+    environment: *address-env
+    command: ["yarn", "workspace", "@app/address-service", "migrate"]
+
+  gate-migrate:
+    <<: *migrate
+    environment: *gate-env
+    command: ["yarn", "workspace", "@app/gate", "migrate"]
+
+  # ---------------------------------------------------------------- apps
+  condo:
+    <<: *app
+    # The one service that builds the shared image (`docker compose build`).
+    build:
+      context: ../..
+      dockerfile: apps/gate/Dockerfile
+      args:
+        YARN_IMMUTABLE: ${YARN_IMMUTABLE:-true}
+    environment: *condo-env
+    command: ["yarn", "workspace", "@app/condo", "start"]
+    volumes:
+      - condo-media:/app/__media
+    depends_on:
+      condo-migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck: &web-health
+      # Liveness only: the full /server-health also checks external providers.
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:$${PORT}/server-health?checks=postgres,redis' > /dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    deploy:
+      resources:
+        limits: { memory: 3g, cpus: "2" }
+
+  condo-worker:
+    <<: *app
+    environment:
+      <<: *condo-env
+      WORKER_CONCURRENCY: "10"
+    command: ["yarn", "workspace", "@app/condo", "worker"]
+    volumes:
+      - condo-media:/app/__media
+    depends_on:
+      condo-migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { memory: 2g, cpus: "1" }
+
+  address-service:
+    <<: *app
+    environment: *address-env
+    command: ["yarn", "workspace", "@app/address-service", "start"]
+    depends_on:
+      address-migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck: *web-health
+    deploy:
+      resources:
+        limits: { memory: 1g, cpus: "1" }
+
+  gate:
+    <<: *app
+    environment: *gate-env
+    command: ["yarn", "workspace", "@app/gate", "start"]
+    volumes:
+      - gate-media:/app/__media
+    depends_on:
+      gate-migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      condo: { condition: service_started }
+    healthcheck: *web-health
+    deploy:
+      resources:
+        limits: { memory: 1536m, cpus: "1.5" }
+
+  gate-worker:
+    <<: *app
+    environment: *gate-env
+    command: ["yarn", "workspace", "@app/gate", "worker"]
+    volumes:
+      - gate-media:/app/__media
+    depends_on:
+      gate-migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { memory: 1g, cpus: "1" }
+
+  # ---------------------------------------------------------------- edge
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      CONDO_HOST: ${CONDO_HOST}
+      GATE_HOST: ${GATE_HOST}
+      ADDRESS_HOST: ${ADDRESS_HOST}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+      # Gate photos are served by Caddy when FILE_FIELD_ADAPTER=local (see README, "Photos").
+      - gate-media:/srv/gate-media:ro
+    depends_on:
+      condo: { condition: service_started }
+      gate: { condition: service_started }
+      address-service: { condition: service_started }
+    networks: [internal]
+    deploy:
+      resources:
+        limits: { memory: 256m }
+    logging: *logging
+
+volumes:
+  pgdata:
+  redisdata:
+  condo-media:
+  gate-media:
+  caddy-data:
+  caddy-config:
+
+networks:
+  internal:

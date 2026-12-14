@@ -1,0 +1,51 @@
+# Caddy obtains and renews Let's Encrypt certificates for each host automatically.
+# Caddy proxies WebSocket upgrades (the gate's /ws) without extra settings.
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	request_body {
+		max_size 25MB
+	}
+}
+
+{$CONDO_HOST} {
+	import common
+	reverse_proxy condo:4006 {
+		health_uri /server-health
+		health_interval 30s
+	}
+}
+
+{$GATE_HOST} {
+	import common
+
+	# Local file storage: gate photos live in the gate-media volume (MEDIA_ROOT), and the
+	# gate app does not serve them itself. URLs are <GATE_HOST>/media/<folder>/<random name>.
+	handle_path /media/* {
+		root * /srv/gate-media
+		file_server
+	}
+
+	handle {
+		# Long read timeout keeps idle guard-screen WebSockets open; the app pings them.
+		reverse_proxy gate:4040 {
+			transport http {
+				read_timeout 1h
+			}
+		}
+	}
+}
+
+{$ADDRESS_HOST} {
+	import common
+	reverse_proxy address-service:4100
+}
