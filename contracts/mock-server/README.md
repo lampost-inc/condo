@@ -26,6 +26,9 @@ ESCALATION_TIMEOUT_SEC=10 npm start  # shorter escalation steps than the site's 
 | One escalation step now | `POST /__control/escalate/<visitId>` |
 | Pushes the server would have sent | `GET /__control/pushes` |
 | Counts | `GET /__control/state` |
+| Clear the abuse-limit counters (2.1) | `POST /__control/limits/reset` |
+| Run the retention task as if N days had passed (2.1) | `POST /__control/housekeeping?aheadDays=<N>` |
+| Expire a household invite now (2.1) | `POST /__control/expire-invite/<inviteId>` |
 
 Send the token from `authenticateWithCondoToken` or `guardDutyLogin` as
 `Authorization: Bearer <token>`. Uploaded photos are kept in memory and served
@@ -43,7 +46,9 @@ Residents: `authenticateWithCondoToken(data: { condoToken: "demo-resident-<n>" }
 | `demo-resident-4` | Imran Sheikh | B-101 |
 | `demo-resident-5` | Neha Joshi | B-201 |
 | `demo-resident-7` | Farah Khan | LV-101 at a second society, Lake View (`site-lakeview`, gate `gate-lake`) |
-| `demo-admin` | Site admin | sees the whole site |
+| `demo-admin` | Site admin | sees the whole site; the only login that may read `pilotMetrics` |
+| `demo-resident-8` | Meera Iyer, +919825000008 | nowhere yet: signs in only once a household invite for her phone is waiting |
+| `demo-resident-9` | Dev Patel, +919825000009 | nowhere yet, like Meera |
 
 Flats: A-101 … A-402 and B-101 … B-402 (ids `hl-A-101` etc.). Site id `site-society`.
 
@@ -70,3 +75,20 @@ code `552871`; a worker whose permit has expired, code `660001`.
 - Guards never get `collectionOtp`, and get host phone numbers only once a visit for that location
   has escalated or gone unanswered.
 - Offline snapshot hashes: `sha256(siteId + ':' + code)` and `sha256(siteId + ':' + qrToken)`, hex.
+
+### Contract 2.1 (contracts/CHANGES-2.1.md)
+
+- The 2.1 types come from `src/schema-2.1.graphql` until the regenerated `contracts/schema.graphql`
+  has them; then the contract file wins on its own.
+- Household: a location's managers are its hosts with escalation order 1. Only they (or a site admin)
+  invite, revoke, remove and update; a location always keeps one manager. Invites last 7 days; inviting
+  the same phone again returns the same pending invite with a new expiry. A pending invite turns into a
+  membership (next escalation order) when someone signs in with that phone.
+- Abuse limits, all answered with `extensions.code: "TOO_MANY_REQUESTS"` and `retryAfterSec`:
+  5 wrong PINs per gate + device in 15 min; 5 wrong parcel codes kill the code until the host calls
+  `regenerateCollectionOtp`; 30 not-found codes per guard device in 10 min (passes and daily help
+  together); 20 sign-ins per IP a minute; 20 invites per resident a day. `LIMITS='{"authPerWindow":1000}'`
+  overrides them (keys in `DEFAULT_LIMITS`, `src/store.js`); the contract tests raise only the sign-in limit.
+- `pilotMetrics` percentiles interpolate linearly between ranks; `entriesByDay` lists only days with activity.
+- Retention purges, on closed records older than the site's `visitorDataRetentionDays`: visit phone and
+  photo, parcel photo, entry names (to "Visitor", except daily-help entries) and pass phones.
