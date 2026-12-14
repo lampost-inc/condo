@@ -138,6 +138,7 @@ export function makeResolvers (store, baseUrl) {
             hostLocation: (i) => loc(i, 'hostLocationId'),
             invitedBy: (i) => (i.invitedById ? (store.hosts.get(i.invitedById) || store.removedHosts.get(i.invitedById)) : null),
             status: (i) => store.refreshInvite(i).status,
+            acceptedHost: (i) => (i.acceptedHostId ? (store.hosts.get(i.acceptedHostId) || store.removedHosts.get(i.acceptedHostId)) : null),
         },
         HouseholdMember: {},
         PilotMetrics: {},

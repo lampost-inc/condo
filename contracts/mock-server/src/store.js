@@ -801,13 +801,14 @@ export class Store {
             .find(i => i.hostLocationId === loc.id && i.invitedPhone === phone && i.status === 'pending')
         if (existing) {
             existing.expiresAt = new Date(Date.now() + INVITE_TTL_MS).toISOString()
+            existing.updatedAt = nowIso()
             return existing
         }
         const inv = {
             id: newId('invite'), hostLocationId: loc.id, invitedName: input.name.trim(), invitedPhone: phone,
             relation: input.relation, receivesApprovals: input.receivesApprovals ?? true, status: 'pending',
             invitedById: host?.id || null, expiresAt: new Date(Date.now() + INVITE_TTL_MS).toISOString(),
-            acceptedAt: null, createdAt: nowIso(),
+            acceptedAt: null, acceptedHostId: null, createdAt: nowIso(), updatedAt: nowIso(),
         }
         this.invites.set(inv.id, inv)
         return inv
@@ -820,6 +821,7 @@ export class Store {
         this.refreshInvite(inv)
         if (inv.status !== 'pending') fail('INVITE_NOT_PENDING', `Invite is already ${inv.status}`)
         inv.status = 'revoked'
+        inv.updatedAt = nowIso()
         return inv
     }
 
@@ -832,6 +834,7 @@ export class Store {
             if (inv.status !== 'pending' || inv.invitedPhone !== user.phone) continue
             const loc = this.hostLocations.get(inv.hostLocationId)
             const already = this.hostsOfLocation(loc.id).find(h => h.condoUserId === condoUserId)
+            let hostId = already?.id
             if (!already) {
                 const order = Math.max(0, ...this.hostsOfLocation(loc.id).map(h => h.escalationOrder)) + 1
                 const host = {
@@ -840,9 +843,12 @@ export class Store {
                     isLocationHead: false,
                 }
                 this.hosts.set(host.id, host)
+                hostId = host.id
             }
             inv.status = 'accepted'
             inv.acceptedAt = nowIso()
+            inv.acceptedHostId = hostId
+            inv.updatedAt = inv.acceptedAt
         }
     }
 

@@ -10,7 +10,7 @@ import { client, control, createVisit, escalate, expectCode, guard, hasControls,
 
 let server, g, asha, rohan, kiran, controls
 
-const INVITE = 'id status invitedName invitedPhone relation expiresAt acceptedAt invitedBy { id name } hostLocation { id name }'
+const INVITE = 'id status invitedName invitedPhone relation receivesApprovals expiresAt acceptedAt acceptedHost { id } invitedBy { id name } hostLocation { id name }'
 const MEMBERS = 'householdMembers(hostLocationId: $l) { isManager isMe host { id name phone escalationOrder receivesApprovals } }'
 
 const members = (who, l) => who.gql(`query ($l: ID!) { ${MEMBERS} }`, { l }).then(d => d.householdMembers)
@@ -83,6 +83,7 @@ describe('household members', () => {
         const [inv] = (await invitesOf(asha, 'hl-A-101')).filter(i => i.invitedPhone === '+919900000008')
         expect(inv.status).toBe('accepted')
         expect(inv.acceptedAt).toBeTruthy()
+        expect(inv.acceptedHost.id).toBe(here.id)
         const list = await members(asha, 'hl-A-101')
         expect(list.find(m => m.host.id === here.id)).toMatchObject({ isManager: false, host: { name: 'Meera Iyer' } })
         // and now sees the flat's visitors
