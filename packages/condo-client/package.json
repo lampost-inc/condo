@@ -17,5 +17,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest",
     "smoke": "ts-node --transpile-only scripts/smoke.ts"
+  },
+  "devDependencies": {
+    "@types/jest": "catalog:",
+    "@types/node": "catalog:",
+    "jest": "catalog:",
+    "ts-jest": "catalog:",
+    "typescript": "catalog:"
   }
 }
