@@ -10,7 +10,8 @@
  * The contract seeds give every gate the PIN 1234, set the mock's daily-help codes, store Condo ids
  * that the development sign-in understands (demo-resident-<n>, contracts/CHANGES-2.0.md) and write
  * apps/gate/.seed-ids.<seed>.json, which maps the mock's readable ids to the real ones for the
- * contract tests. SEED_APPROVAL_TIMEOUT_SEC shortens the sites' approval timeout for escalation tests.
+ * contract tests, plus `__siteAdmins`: [{ mockSiteId, siteId, email, password }], one site admin per
+ * site. SEED_APPROVAL_TIMEOUT_SEC shortens the sites' approval timeout for escalation tests.
  *
  * Every gate gets a duty PIN. A demo site admin and a demo resident/employee with email +
  * password are created so the admin pages and the API can be tried without Condo.
@@ -265,9 +266,18 @@ async function seedFromMock (keystone, context, which) {
         await knex('RegularVisitor').where({ id: rv.id }).update({ accessCode: r.accessCode, qrToken: r.qrToken })
         ids[r.id] = rv.id
     }
+    // a site admin per site (email + password), so tests and the admin pages need no hand-made admin
+    const siteAdmins = []
+    const prefix = which === 'contract-factory' ? 'plant-admin' : 'society-admin'
+    for (const [index, s] of data.sites.entries()) {
+        const email = `${prefix}-${index + 1}@contract.gate.local`
+        const { user, password } = await ensureUser(context, email, { name: `${s.name} admin`, type: STAFF_USER_TYPE })
+        await SiteAdmin.create(context, { ...DV_SENDER, site: { connect: { id: ids[s.id] } }, user: { connect: { id: user.id } } })
+        siteAdmins.push({ mockSiteId: s.id, siteId: ids[s.id], email, password: password || '(unchanged)' })
+    }
     const file = path.resolve(__dirname, '..', `.seed-ids.${which}.json`)
-    fs.writeFileSync(file, JSON.stringify(ids, null, 2))
-    return { ids: Object.keys(ids).length, file, guardPin: '1234', approvalTimeoutSec: timeout || 'as in the mock seed' }
+    fs.writeFileSync(file, JSON.stringify({ ...ids, __siteAdmins: siteAdmins }, null, 2))
+    return { ids: Object.keys(ids).length, file, guardPin: '1234', approvalTimeoutSec: timeout || 'as in the mock seed', siteAdmins }
 }
 
 async function main ([what = 'all']) {

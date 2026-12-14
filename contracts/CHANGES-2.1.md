@@ -28,8 +28,13 @@ server differs, the "As implemented" list says how. The schema file is the sourc
    TOO_MANY_REQUESTS; a right PIN resets the count. After the 5th wrong parcel code the code is
    cleared and `collectDelivery` returns TOO_MANY_REQUESTS (`retryAfterSec: null`) until a host
    calls `regenerateCollectionOtp`, which returns the Delivery with the new `collectionOtp`
-   (hosts only; anyone else gets NOT_FOUND). verifyPass, check-in and check-out share one
-   not-found budget per guard phone.
+   (hosts only; anyone else, a guard included, gets NOT_FOUND). verifyPass, check-in and
+   check-out share one not-found budget per guard phone. The per-address sign-in limit is
+   `GATE_LIMIT_AUTH_PER_MIN` (default 20) so test runs can raise it.
+   QA confirmed on the real server: the 5th wrong PIN and the 5th wrong parcel code each return
+   TOO_MANY_REQUESTS themselves; a guard calling regenerateCollectionOtp gets NOT_FOUND; a member
+   whose last flat was removed gets an access error from `allVisits`; the relation enum is
+   `HouseholdInviteRelationType`.
 8. **Retention** also clears the same fields in the `*HistoryRecord` tables and deletes the
    photo files. `Visit.visitorName` is kept (the spec lists only photo and phone). Runs in the
    existing daily task (`expirePassesTask`, 03:15 UTC), which also marks stale invites expired.
@@ -39,6 +44,9 @@ server differs, the "As implemented" list says how. The schema file is the sourc
    the header) who can read the owning record under the normal list rules; others get 404,
    signed-out requests 403. Local storage is streamed; S3 gets a redirect to the adapter's URL.
    Storage folders must no longer be served directly.
+10. **Seeds:** `bin/seed.js contract` and `contract-factory` create one site admin per site and
+    write their emails and passwords to `.seed-ids.<seed>.json` under `__siteAdmins`
+    (`[{ mockSiteId, siteId, email, password }]`).
 
 ## 1. Household members (P0 resident screen 10)
 

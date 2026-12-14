@@ -3,6 +3,7 @@
  *
  * Tokens are regular Keystone sessions: send `Authorization: Bearer <token>`.
  */
+const conf = require('@open-condo/config')
 const { GQLCustomSchema, getSchemaCtx, find, getById } = require('@open-condo/keystone/schema')
 
 const { DV_SENDER, ROLE, SOCIETY_SITE_TYPE, RATE_LIMITS } = require('@gate/domains/gate/constants')
@@ -21,6 +22,12 @@ const { User: UserUtils } = require('@gate/domains/user/utils/serverSchema')
 const AUTH_OP = { mutation: 'authenticateWithCondoToken' }
 const GUARD_OP = { mutation: 'guardDutyLogin' }
 const PUSH_OP = { mutation: 'registerPushDevice' }
+
+/** Sign-ins per client address per minute: GATE_LIMIT_AUTH_PER_MIN (default 20); test runs may raise it. */
+function condoAuthLimit () {
+    const configured = parseInt(conf.GATE_LIMIT_AUTH_PER_MIN, 10)
+    return { ...RATE_LIMITS.CONDO_TOKEN_AUTH, ...(configured > 0 ? { max: configured } : {}) }
+}
 
 async function startSession (context, user, provider) {
     const { keystone } = getSchemaCtx('User')
@@ -155,7 +162,7 @@ const GateAuthService = new GQLCustomSchema('GateAuthService', {
             resolver: async (parent, { data }, context) => {
                 const condoToken = String(data.condoToken || '').trim()
                 if (!condoToken) throw invalid(context, AUTH_OP, 'condoToken is required', ['data', 'condoToken'])
-                await consume(context, AUTH_OP, 'condo-auth', clientIp(context), RATE_LIMITS.CONDO_TOKEN_AUTH)
+                await consume(context, AUTH_OP, 'condo-auth', clientIp(context), condoAuthLimit())
 
                 let condoUser = null
                 try {
