@@ -59,3 +59,28 @@ Manual-only workflows (`deploy_*`) and the Figma token branches were left alone.
   workspace. The workflows were checked by YAML parsing, a structure check (runs-on, needs,
   pinned actions) and `bash -n` on every `run:` script. Running `actionlint` locally
   (`brew install actionlint`) before the first push is worthwhile.
+
+## Self-hosted runners (lampost-inc, from 14 Dec 2026)
+
+The repository moved to `lampost-inc/condo` so CI can use Lampost's own runners:
+
+| Job | Default runner labels | Why |
+| --- | --- | --- |
+| gate | `self-hosted, Linux, X64, vps425` | needs Docker for the Postgres service and Redis |
+| lint, contract-mock | `self-hosted, lampost-pool` | any free MacBook or vps425 runner |
+| mobile | `self-hosted, macOS, ARM64, lampost-mac` | Expo bundling, fastest on the MacBook |
+
+Override per job with a repository variable holding a JSON array (Settings → Secrets and
+variables → Actions → Variables): `SOCIETY_LINUX_RUNNER`, `SOCIETY_POOL_RUNNER`,
+`SOCIETY_MAC_RUNNER`. Emergency fallback to GitHub-hosted minutes: set it to `["ubuntu-latest"]`.
+
+Before the first run:
+1. **Runner group access:** in lampost-inc → Settings → Actions → Runner groups, the group that
+   holds the MacBook and vps425 runners must allow this repository, and **"Allow public
+   repositories"** must be on (the repo is a public fork). Otherwise jobs wait forever in "Queued".
+2. **Outside contributors:** every job skips pull requests opened from other forks, so nobody
+   outside the org can run code on these machines. Keep it that way; also keep "Require approval
+   for all outside collaborators" on in the repository's Actions settings.
+3. **vps425** needs Docker (it has it) and python3 with pip; `actions/setup-python` is tried first and
+   only works on Ubuntu. The jobs pick random ports and remove their containers and processes at
+   the end, so they can share the machine with sokoflow and construction-app jobs.

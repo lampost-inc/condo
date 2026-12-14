@@ -1,6 +1,17 @@
-# CI for the society / factory gate app on the fork (pratiksardar/condo).
+# CI for the society / factory gate app (lampost-inc/condo, a fork of open-condo-software/condo).
 # What runs and why: docs/plan/ci.md. Upstream Condo workflows are guarded to
 # `open-condo-software/condo` and do not run here.
+#
+# Runners: Lampost's self-hosted pool by default (vps425 Linux for the backend job, which needs
+# Docker; the MacBook for the mobile job; any pool runner for the rest). Each job's runner can be
+# overridden with a repository variable holding a JSON array of labels, e.g. for an emergency on
+# GitHub-hosted minutes: SOCIETY_LINUX_RUNNER='["ubuntu-latest"]'.
+#   SOCIETY_LINUX_RUNNER  default ["self-hosted","Linux","X64","vps425"]   (gate)
+#   SOCIETY_POOL_RUNNER   default ["self-hosted","lampost-pool"]           (lint, contract-mock)
+#   SOCIETY_MAC_RUNNER    default ["self-hosted","macOS","ARM64","lampost-mac"] (mobile)
+# The repository is public and these runners are Lampost's own machines, so every job refuses
+# pull requests opened from other forks (the `if:` on each job). Self-hosted runners keep state
+# between jobs: every port is picked at random and every process and container is cleaned up.
 name: society CI
 
 on:
@@ -30,7 +41,8 @@ jobs:
   # ---------------------------------------------------------------- backend
   gate:
     name: Gate service + condo-client + contract suite (real server)
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.SOCIETY_LINUX_RUNNER || '["self-hosted","Linux","X64","vps425"]') }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 60
     services:
       postgres:
@@ -39,7 +51,8 @@ jobs:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: postgres
-        ports: ['5432:5432']
+        # random host port: two jobs can share one self-hosted machine
+        ports: ['5432']
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 20
@@ -47,16 +60,25 @@ jobs:
       PGHOST: 127.0.0.1
       PGUSER: postgres
       PGPASSWORD: postgres
+      REDIS_CONTAINER: gate-redis-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
 
+      - name: Postgres service port and container
+        # the job context isn't available in job-level env, so pass them on from a step
+        run: |
+          echo "PGPORT=${{ job.services.postgres.ports['5432'] }}" >> "$GITHUB_ENV"
+          echo "PG_CONTAINER=${{ job.services.postgres.id }}" >> "$GITHUB_ENV"
+
       - name: Redis with 64 databases
         # Condo's Redis runs with 64 databases and the gate uses indexes 40-42. Service
-        # containers cannot take a server flag, so Redis runs as a plain container.
+        # containers cannot take a server flag, so Redis runs as a plain container, on a random
+        # host port (removed again in the last step).
         run: |
-          docker run -d --name gate-redis -p 6379:6379 redis:6.2 redis-server --databases 64
-          for i in $(seq 1 30); do docker exec gate-redis redis-cli ping && break; sleep 1; done
-          docker exec gate-redis redis-cli config get databases
+          docker run -d --name "$REDIS_CONTAINER" -p 127.0.0.1::6379 redis:6.2 redis-server --databases 64
+          for i in $(seq 1 30); do docker exec "$REDIS_CONTAINER" redis-cli ping && break; sleep 1; done
+          docker exec "$REDIS_CONTAINER" redis-cli config get databases
+          echo "REDIS_PORT=$(docker port "$REDIS_CONTAINER" 6379/tcp | head -1 | sed 's/.*://')" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -64,13 +86,23 @@ jobs:
           cache: yarn
 
       - uses: actions/setup-python@v5
+        id: python
+        # works on Ubuntu runners; on another Linux the runner's own python3 is used instead
+        continue-on-error: true
         with:
           python-version: '3.12'
-          cache: pip
-          cache-dependency-path: .github/workflows/society.ci.yml
 
       - name: Python packages for kmigrator
-        run: pip install 'Django==5.2' 'psycopg2-binary==2.9.10'
+        run: |
+          python3 --version
+          python3 -m pip install --user 'Django==5.2' 'psycopg2-binary==2.9.10' \
+            || python3 -m pip install --user --break-system-packages 'Django==5.2' 'psycopg2-binary==2.9.10'
+
+      - name: Pick free ports for the two gate servers
+        run: |
+          free () { node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"; }
+          echo "SOCIETY_PORT=$(free)" >> "$GITHUB_ENV"
+          echo "FACTORY_PORT=$(free)" >> "$GITHUB_ENV"
 
       - name: Turbo cache
         uses: actions/cache@v4
@@ -96,10 +128,10 @@ jobs:
         run: |
           secret=$(openssl rand -hex 32)
           cat > apps/gate/.env <<EOF
-          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1/gate-test
-          REDIS_URL=redis://127.0.0.1/40
-          PORT=4040
-          SERVER_URL=http://localhost:4040
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:${PGPORT}/gate-test
+          REDIS_URL=redis://127.0.0.1:${REDIS_PORT}/40
+          PORT=${SOCIETY_PORT}
+          SERVER_URL=http://localhost:${SOCIETY_PORT}
           COOKIE_SECRET=$(openssl rand -hex 16)
           DATA_ENCRYPTION_CONFIG='{"gate_1":{"algorithm":"aes-256-gcm","secret":"${secret}","compressor":"brotli","keyDeriver":"pbkdf2-sha512"}}'
           DATA_ENCRYPTION_VERSION_ID=gate_1
@@ -119,7 +151,8 @@ jobs:
       - name: Migrate the test database and create the test users
         working-directory: apps/gate
         run: |
-          createdb gate-test
+          # no PostgreSQL client on the runner: use the service container's own
+          docker exec "$PG_CONTAINER" createdb -U postgres gate-test
           yarn migrate
           set -a; . ./.env; set +a
           node bin/create-user.js "$DEFAULT_TEST_ADMIN_IDENTITY" "{\"password\":\"$DEFAULT_TEST_ADMIN_SECRET\",\"isAdmin\":true}"
@@ -129,7 +162,7 @@ jobs:
         working-directory: apps/gate
         run: npx jest --ci 2>&1 | tee ../../gate-tests.log; exit "${PIPESTATUS[0]}"
 
-      # ---- contract suite against two real servers (society :4040, factory :4041)
+      # ---- contract suite against two real servers (society and factory, on random free ports)
       - name: Contract databases and seeds
         working-directory: apps/gate
         env:
@@ -138,11 +171,11 @@ jobs:
           SEED_APPROVAL_TIMEOUT_SEC: '4'
         run: |
           for db in gate-contract gate-contract-factory; do
-            createdb "$db"
-            DATABASE_URL="postgresql://postgres:postgres@127.0.0.1/$db" yarn migrate
+            docker exec "$PG_CONTAINER" createdb -U postgres "$db"
+            DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/$db" yarn migrate
           done
-          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1/gate-contract node bin/seed.js contract
-          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1/gate-contract-factory node bin/seed.js contract-factory
+          DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/gate-contract" node bin/seed.js contract
+          DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/gate-contract-factory" node bin/seed.js contract-factory
 
       - name: Start both gate servers and their workers
         working-directory: apps/gate
@@ -151,15 +184,17 @@ jobs:
           GATE_DEV_FAKE_CONDO: 'true'
         run: |
           start () { # name port db redis-index
-            DATABASE_URL="postgresql://postgres:postgres@127.0.0.1/$3" REDIS_URL="redis://127.0.0.1/$4" \
+            DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/$3" REDIS_URL="redis://127.0.0.1:$REDIS_PORT/$4" \
               PORT="$2" SERVER_URL="http://localhost:$2" \
               nohup node ../../bin/run-keystone-app.js > "../../$1-api.log" 2>&1 &
-            DATABASE_URL="postgresql://postgres:postgres@127.0.0.1/$3" REDIS_URL="redis://127.0.0.1/$4" \
+            echo $! >> ../../gate-pids
+            DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/$3" REDIS_URL="redis://127.0.0.1:$REDIS_PORT/$4" \
               PHASE=worker nohup node worker.js > "../../$1-worker.log" 2>&1 &
+            echo $! >> ../../gate-pids
           }
-          start society 4040 gate-contract 41
-          start factory 4041 gate-contract-factory 42
-          for port in 4040 4041; do
+          start society "$SOCIETY_PORT" gate-contract 41
+          start factory "$FACTORY_PORT" gate-contract-factory 42
+          for port in "$SOCIETY_PORT" "$FACTORY_PORT"; do
             for i in $(seq 1 90); do
               if curl -sf -o /dev/null -X POST -H 'content-type: application/json' \
                 --data '{"query":"{ __typename }"}' "http://localhost:$port/admin/api"; then
@@ -168,14 +203,14 @@ jobs:
               sleep 2
             done
           done
-          curl -sf -X POST -H 'content-type: application/json' --data '{"query":"{ __typename }"}' http://localhost:4040/admin/api
-          curl -sf -X POST -H 'content-type: application/json' --data '{"query":"{ __typename }"}' http://localhost:4041/admin/api
+          curl -sf -X POST -H 'content-type: application/json' --data '{"query":"{ __typename }"}' "http://localhost:$SOCIETY_PORT/admin/api"
+          curl -sf -X POST -H 'content-type: application/json' --data '{"query":"{ __typename }"}' "http://localhost:$FACTORY_PORT/admin/api"
 
       - name: Contract suite against the real servers
         working-directory: tests
         env:
-          GATE_URL: http://localhost:4040/admin/api
-          GATE_FACTORY_URL: http://localhost:4041/admin/api
+          GATE_URL: http://localhost:${{ env.SOCIETY_PORT }}/admin/api
+          GATE_FACTORY_URL: http://localhost:${{ env.FACTORY_PORT }}/admin/api
           SEED_IDS: ${{ github.workspace }}/apps/gate/.seed-ids.contract.json
           SEED_IDS_FACTORY: ${{ github.workspace }}/apps/gate/.seed-ids.contract-factory.json
         run: |
@@ -194,9 +229,16 @@ jobs:
             *-worker.log
           retention-days: 7
 
+      - name: Clean up servers and Redis (self-hosted runners keep state)
+        if: always()
+        run: |
+          if [ -f gate-pids ]; then xargs -r kill < gate-pids 2>/dev/null || true; rm -f gate-pids; fi
+          docker rm -f "$REDIS_CONTAINER" >/dev/null 2>&1 || true
+
   lint:
     name: Lint gate + condo-client
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.SOCIETY_POOL_RUNNER || '["self-hosted","lampost-pool"]') }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -211,7 +253,8 @@ jobs:
   # ---------------------------------------------------------------- contract (mock)
   contract-mock:
     name: Contract suite against the mock server
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.SOCIETY_POOL_RUNNER || '["self-hosted","lampost-pool"]') }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -231,9 +274,10 @@ jobs:
         run: npx vitest run contract 2>&1 | tee ../contract-mock.log; exit "${PIPESTATUS[0]}"
       - name: Load script (50 parallel visit cycles against the mock)
         run: |
-          (cd contracts/mock-server && nohup npm start > ../../mock.log 2>&1 &)
-          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:4100/__control/state && break; sleep 1; done
-          (cd tests && npm run load)
+          port=$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
+          (cd contracts/mock-server && PORT=$port nohup npm start > ../../mock.log 2>&1 & echo $! > ../../mock-pid)
+          for i in $(seq 1 30); do curl -sf -o /dev/null "http://localhost:$port/__control/state" && break; sleep 1; done
+          (cd tests && GATE_URL="http://localhost:$port" npm run load)
       - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -243,11 +287,16 @@ jobs:
             contract-mock.log
             mock.log
           retention-days: 7
+      - name: Stop the mock server
+        if: always()
+        run: |
+          if [ -f mock-pid ]; then pkill -P "$(cat mock-pid)" 2>/dev/null; kill "$(cat mock-pid)" 2>/dev/null; rm -f mock-pid; fi; true
 
   # ---------------------------------------------------------------- mobile
   mobile:
     name: Mobile apps (types, lint, tests, bundles)
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.SOCIETY_MAC_RUNNER || '["self-hosted","macOS","ARM64","lampost-mac"]') }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -279,14 +328,16 @@ jobs:
         run: npx expo lint
       - name: Start the mock server for the live tests
         run: |
-          (cd contracts/mock-server && nohup npm start > ../../mock.log 2>&1 &)
-          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:4100/__control/state && break; sleep 1; done
+          port=$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
+          echo "MOCK_PORT=$port" >> "$GITHUB_ENV"
+          (cd contracts/mock-server && PORT=$port nohup npm start > ../../mock.log 2>&1 & echo $! > ../../mock-pid)
+          for i in $(seq 1 30); do curl -sf -o /dev/null "http://localhost:$port/__control/state" && break; sleep 1; done
       - name: Tests (live tests against the mock are required here)
         working-directory: mobile
         env:
           GATE_MOCK_REQUIRED: 'true'
-          GATE_MOCK_URL: http://localhost:4100/admin/api
-          MOCK_GATE_URL: http://localhost:4100/admin/api
+          GATE_MOCK_URL: http://localhost:${{ env.MOCK_PORT }}/admin/api
+          MOCK_GATE_URL: http://localhost:${{ env.MOCK_PORT }}/admin/api
         run: npx jest --ci 2>&1 | tee ../mobile-tests.log; exit "${PIPESTATUS[0]}"
       - name: Bundle both variants (Android) and the resident app (iOS)
         working-directory: mobile
@@ -305,3 +356,7 @@ jobs:
             mobile-tests.log
             mock.log
           retention-days: 7
+      - name: Stop the mock server
+        if: always()
+        run: |
+          if [ -f mock-pid ]; then pkill -P "$(cat mock-pid)" 2>/dev/null; kill "$(cat mock-pid)" 2>/dev/null; rm -f mock-pid; fi; true
