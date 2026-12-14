@@ -358,7 +358,7 @@ class LazyCondoService implements CondoService {
 /** Real Condo data when a Condo URL is set and the user signed in through Condo; sample data otherwise. */
 export function createCondoService (): CondoService {
     if (service) return service
-    service = useRealCondo() ? new LazyCondoService(getCondoClient()) : new MockCondoService()
+    service = shouldUseRealCondo() ? new LazyCondoService(getCondoClient()) : new MockCondoService()
     return service
 }
 
@@ -381,11 +381,11 @@ class LazyCondoAuth implements CondoAuth {
  */
 export function createCondoAuth (): CondoAuth {
     if (auth) return auth
-    auth = useRealCondo() ? new LazyCondoAuth(getCondoClient()) : new MockCondoAuth()
+    auth = shouldUseRealCondo() ? new LazyCondoAuth(getCondoClient()) : new MockCondoAuth()
     return auth
 }
 
-function useRealCondo (): boolean {
+function shouldUseRealCondo (): boolean {
     return !DEMO_LOGIN && hasCondoUrl()
 }
 
