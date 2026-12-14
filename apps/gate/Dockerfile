@@ -50,6 +50,7 @@ RUN set -ex \
 # (the in-image equivalent of bin/prune.sh).
 # -----------------------------------------------------------------------------
 FROM base AS manifests
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 WORKDIR /src
 COPY . .
 RUN mkdir -p /out \
@@ -96,7 +97,7 @@ RUN --mount=type=cache,target=/usr/local/share/.cache/yarn \
 # -----------------------------------------------------------------------------
 FROM base AS runtime
 ENV NODE_ENV=production
-USER app:app
+USER 999:999
 WORKDIR /app
 COPY --from=builder --chown=app:app /app /app
 # Local file storage (FILE_FIELD_ADAPTER=local) writes here; mount a volume on it.
