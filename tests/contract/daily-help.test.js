@@ -56,17 +56,17 @@ describe('daily help', () => {
 
     it('a resident registers a new helper and the guard can check them in with the new code', async () => {
         const { createRegularVisitor } = await asha.gql(`mutation { createRegularVisitor(data: {
-            siteId: "site-society", name: "Geeta (cook)", role: cook, hostLocationIds: ["hl-A-101"] }) { id accessCode qrToken isActive } }`)
+            dv: 1, sender: { dv: 1, fingerprint: "contract-tests" }, site: { connect: { id: "site-society" } }, name: "Geeta (cook)", role: cook, hostLocations: { connect: [{ id: "hl-A-101" }] } }) { id accessCode qrToken isActive } }`)
         expect(createRegularVisitor.accessCode).toMatch(/^\d{6}$/)
         expect((await checkIn({ code: createRegularVisitor.accessCode })).ok).toBe(true)
 
-        const { updateRegularVisitor } = await asha.gql('mutation ($id: ID!) { updateRegularVisitor(id: $id, data: { entryAlertsEnabled: false, isActive: false }) { entryAlertsEnabled isActive } }', { id: createRegularVisitor.id })
+        const { updateRegularVisitor } = await asha.gql('mutation ($id: ID!) { updateRegularVisitor(id: $id, data: { dv: 1, sender: { dv: 1, fingerprint: "contract-tests" }, entryAlertsEnabled: false, isActive: false }) { entryAlertsEnabled isActive } }', { id: createRegularVisitor.id })
         expect(updateRegularVisitor).toEqual({ entryAlertsEnabled: false, isActive: false })
     })
 
     it('a resident cannot link a helper to someone else\'s flat or edit their helpers', async () => {
         await expectCode(kiran.gql(`mutation { createRegularVisitor(data: {
-            siteId: "site-society", name: "Sneaky", role: maid, hostLocationIds: ["hl-A-101"] }) { id } }`), 'FORBIDDEN')
-        await expectCode(kiran.gql('mutation { updateRegularVisitor(id: "rv-ramesh", data: { isActive: false }) { id } }'), 'NOT_FOUND')
+            dv: 1, sender: { dv: 1, fingerprint: "contract-tests" }, site: { connect: { id: "site-society" } }, name: "Sneaky", role: maid, hostLocations: { connect: [{ id: "hl-A-101" }] } }) { id } }`), 'FORBIDDEN')
+        await expectCode(kiran.gql('mutation { updateRegularVisitor(id: "rv-ramesh", data: { dv: 1, sender: { dv: 1, fingerprint: "contract-tests" }, isActive: false }) { id } }'), 'FORBIDDEN') // generated mutation: AccessDeniedError
     })
 })

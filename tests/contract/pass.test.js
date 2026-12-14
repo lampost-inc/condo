@@ -2,11 +2,11 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { expectCode, guard, kolkataWeekday, resident, startServer } from './helpers.js'
+import { expectCode, guard, kolkataWeekday, resident, sleep, startServer } from './helpers.js'
 
 let server, g, lakeGuard, asha
 
-const PASS_FIELDS = 'id code qrToken kind uses maxUses isRevoked shareText validFrom validTo recurrence { daysOfWeek fromTime toTime }'
+const PASS_FIELDS = 'id code qrToken kind uses maxUses isRevoked shareText validFrom validTo recurrence'
 const hour = 3600 * 1000
 const iso = (ms) => new Date(Date.now() + ms).toISOString()
 
@@ -69,8 +69,10 @@ describe('guest passes', () => {
     it('rejects a pass before it starts and after it ends', async () => {
         const future = await createPass({ validFrom: iso(24 * hour), validTo: iso(48 * hour) })
         expect(await verify(g, { qrToken: future.qrToken })).toMatchObject({ ok: false, reason: 'not_yet_valid' })
-        const past = await createPass({ validFrom: iso(-48 * hour), validTo: iso(-24 * hour) })
-        expect(await verify(g, { qrToken: past.qrToken })).toMatchObject({ ok: false, reason: 'expired' })
+        // a pass cannot be created in the past, so let a short one run out
+        const short = await createPass({ validFrom: iso(-hour), validTo: iso(2000) })
+        await sleep(2500)
+        expect(await verify(g, { qrToken: short.qrToken })).toMatchObject({ ok: false, reason: 'expired' })
     })
 
     it('a recurring pass works inside its window and is refused outside it', async () => {
@@ -102,7 +104,11 @@ describe('guest passes', () => {
 
     it('a recurring pass needs a recurrence and a sane time window', async () => {
         await expectCode(createPass({ kind: 'recurring' }), 'BAD_USER_INPUT')
-        await expectCode(createPass({ kind: 'recurring', recurrence: { daysOfWeek: [1], fromTime: '18:00', toTime: '09:00' } }), 'BAD_USER_INPUT')
+        await expectCode(createPass({ kind: 'recurring', recurrence: { daysOfWeek: [1], fromTime: '18:00', toTime: '18:00' } }), 'BAD_USER_INPUT')
+        await expectCode(createPass({ kind: 'recurring', recurrence: { daysOfWeek: [9], fromTime: '09:00', toTime: '18:00' } }), 'BAD_USER_INPUT')
+        // an overnight window (night-shift driver) is allowed: it wraps past midnight
+        const night = await createPass({ kind: 'recurring', recurrence: { daysOfWeek: [1], fromTime: '18:00', toTime: '09:00' } })
+        expect(night.recurrence).toEqual({ daysOfWeek: [1], fromTime: '18:00', toTime: '09:00' })
         await expectCode(createPass({ validFrom: iso(hour), validTo: iso(-hour) }), 'BAD_USER_INPUT')
     })
 

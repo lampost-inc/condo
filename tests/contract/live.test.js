@@ -24,16 +24,17 @@ afterAll(async () => {
 describe('live events', () => {
     it('resident gets visit.created; guard gets visit.updated within 3 s of the decision', async () => {
         const v = await createVisit(g, 'hl-A-101', { visitorName: 'Live Guest' })
-        const created = await ashaWs.next('visit.created')
+        const forV = (e) => e.data?.id === v.id || e.data?.sourceId === v.id
+        const created = await ashaWs.next('visit.created', 3000, forV)
         expect(created.data).toMatchObject({ id: v.id, status: 'pending', visitorName: 'Live Guest', hostLocation: { id: 'hl-A-101', name: 'A-101' } })
 
         const started = Date.now()
         await decide(asha, v.id, 'approve')
-        const updated = await guardWs.next('visit.updated', 3000)
+        const updated = await guardWs.next('visit.updated', 3000, forV)
         expect(Date.now() - started).toBeLessThan(3000)
         expect(updated.data).toMatchObject({ id: v.id, status: 'approved', decidedBy: { name: 'Asha Mehta' } })
         expect(typeof updated.at).toBe('string')
-        const entry = await guardWs.next('entry.created')
+        const entry = await guardWs.next('entry.created', 3000, forV)
         expect(entry.data).toMatchObject({ kind: 'visit', sourceId: v.id })
     })
 
@@ -45,9 +46,9 @@ describe('live events', () => {
 
     it('parcel events carry the OTP to the resident but not to the guard', async () => {
         await g.gql('mutation { logDelivery(data: { gateId: "gate-main", hostLocationId: "hl-A-101", courier: "Zomato" }) { id } }')
-        const forGuard = await guardWs.next('delivery.updated')
-        const forResident = await ashaWs.next('delivery.updated')
-        expect(forGuard.data.collectionOtp).toBeNull()
+        const forGuard = await guardWs.next('delivery.updated', 3000, e => e.data?.courier === 'Zomato')
+        const forResident = await ashaWs.next('delivery.updated', 3000, e => e.data?.courier === 'Zomato')
+        expect(forGuard.data.collectionOtp ?? null).toBeNull() // absent or null for guards
         expect(forResident.data.collectionOtp).toMatch(/^\d{6}$/)
     })
 

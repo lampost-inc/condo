@@ -2,16 +2,15 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { control, createVisit, decide, expectCode, guard, hasControls, resident, startServer } from './helpers.js'
+import { createVisit, decide, escalate, expectCode, guard, resident, startServer } from './helpers.js'
 
-let server, g, asha, rohan, controls
+let server, g, asha, rohan
 
 beforeAll(async () => {
     server = await startServer()
     g = await guard(server.url)
     asha = await resident(server.url, 1)
     rohan = await resident(server.url, 2)
-    controls = await hasControls(server.url)
 })
 afterAll(() => server.close())
 
@@ -45,15 +44,15 @@ describe('visitor approval', () => {
     it('a decided visit cannot be decided again', async () => {
         const v = await createVisit(g, 'hl-A-101')
         await decide(asha, v.id, 'approve')
-        await expectCode(decide(rohan, v.id, 'deny'), 'VISIT_NOT_PENDING')
+        await expectCode(decide(rohan, v.id, 'deny'), 'VISIT_ALREADY_DECIDED')
     })
 
     it('guard can cancel a pending request, and only a pending one', async () => {
         const v = await createVisit(g, 'hl-A-101')
         const { cancelVisitRequest } = await g.gql('mutation ($id: ID!) { cancelVisitRequest(data: { visitId: $id }) { status } }', { id: v.id })
         expect(cancelVisitRequest.status).toBe('cancelled')
-        await expectCode(decide(asha, v.id, 'approve'), 'VISIT_NOT_PENDING')
-        await expectCode(g.gql('mutation ($id: ID!) { cancelVisitRequest(data: { visitId: $id }) { status } }', { id: v.id }), 'VISIT_NOT_PENDING')
+        await expectCode(decide(asha, v.id, 'approve'), 'VISIT_ALREADY_DECIDED')
+        await expectCode(g.gql('mutation ($id: ID!) { cancelVisitRequest(data: { visitId: $id }) { status } }', { id: v.id }), 'VISIT_ALREADY_DECIDED')
     })
 
     it('replaying the same clientRequestId returns the same visit (offline queue)', async () => {
@@ -62,29 +61,27 @@ describe('visitor approval', () => {
         expect(b.id).toBe(a.id)
     })
 
-    it('escalates to the next household member, then ends as no_response', async (ctx) => {
-        if (!controls) ctx.skip()
+    it('escalates to the next household member, then ends as no_response', async () => {
         const v = await createVisit(g, 'hl-A-101')
         // before escalation the guard does not get phone numbers
         const before = await g.gql('query { hostsForLocation(hostLocationId: "hl-A-101") { name phone escalationOrder } }')
         expect(before.hostsForLocation.every(h => h.phone === null)).toBe(true)
 
-        let step = await control(server.url, `escalate/${v.id}`)
+        let step = await escalate(server, g, v.id)
         expect(step).toMatchObject({ status: 'pending', escalationLevel: 2 })
         const after = await g.gql('query { hostsForLocation(hostLocationId: "hl-A-101") { name phone } }')
         expect(after.hostsForLocation.some(h => h.phone)).toBe(true)
 
-        step = await control(server.url, `escalate/${v.id}`)
+        step = await escalate(server, g, v.id)
         expect(step.status).toBe('no_response')
         const { Visit } = await g.gql('query ($id: ID!) { Visit(where: { id: $id }) { status } }', { id: v.id })
         expect(Visit.status).toBe('no_response')
-        await expectCode(decide(asha, v.id, 'approve'), 'VISIT_NOT_PENDING')
+        await expectCode(decide(asha, v.id, 'approve'), 'VISIT_ALREADY_DECIDED')
     })
 
-    it('the second household member can answer after escalation', async (ctx) => {
-        if (!controls) ctx.skip()
+    it('the second household member can answer after escalation', async () => {
         const v = await createVisit(g, 'hl-A-101')
-        await control(server.url, `escalate/${v.id}`)
+        await escalate(server, g, v.id)
         const d = await decide(rohan, v.id, 'approve')
         expect(d).toMatchObject({ status: 'approved', decidedBy: { name: 'Rohan Mehta' } })
     })
@@ -95,7 +92,9 @@ describe('visitor approval', () => {
         await decide(kiran, v.id, 'approve')
         const { insideNow } = await g.gql('query { insideNow(gateId: "gate-main") { id sourceId } }')
         const row = insideNow.find(e => e.sourceId === v.id)
-        const { markExit } = await g.gql('mutation ($e: ID!) { markExit(data: { entryLogId: $e, gateId: "gate-back" }) { outAt exitGate { id } } }', { e: row.id })
+        // the person leaves by the back gate: its own guard marks the exit
+        const back = await guard(server.url, 'gate-back', 'Back Gate Guard')
+        const { markExit } = await back.gql('mutation ($e: ID!) { markExit(data: { entryLogId: $e, gateId: "gate-back" }) { outAt exitGate { id } } }', { e: row.id })
         expect(markExit.outAt).toBeTruthy()
         expect(markExit.exitGate.id).toBe('gate-back')
         const again = await g.gql('query { insideNow(gateId: "gate-main") { sourceId } }')

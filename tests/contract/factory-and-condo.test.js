@@ -3,19 +3,16 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { control, createVisit, guard, hasControls, resident, startServer } from './helpers.js'
+import { createVisit, escalate, guard, resident, startServer } from './helpers.js'
 
 describe('factory site', () => {
     let server, g, available
     beforeAll(async () => {
-        // In-process mock only, unless a factory-seeded real server is given
-        if (process.env.GATE_URL && !process.env.GATE_FACTORY_URL) { available = false; return }
-        const prev = process.env.GATE_URL
-        if (process.env.GATE_FACTORY_URL) process.env.GATE_URL = process.env.GATE_FACTORY_URL
+        // In-process mock, or a factory-seeded real server (GATE_FACTORY_URL + SEED_IDS_FACTORY)
+        available = !process.env.GATE_URL || !!process.env.GATE_FACTORY_URL
+        if (!available) return
         server = await startServer({ seed: 'factory' })
-        process.env.GATE_URL = prev
         g = await guard(server.url)
-        available = await hasControls(server.url)
     })
     afterAll(() => server?.close())
 
@@ -23,9 +20,9 @@ describe('factory site', () => {
         if (!available) ctx.skip()
         // HR: employees (order 1), head (order 2), Reception (order 3)
         const v = await createVisit(g, 'hl-HR', { visitorName: 'Interview candidate', purpose: 'meeting' })
-        expect((await control(server.url, `escalate/${v.id}`)).escalationLevel).toBe(2)
-        expect((await control(server.url, `escalate/${v.id}`)).escalationLevel).toBe(3)
-        expect((await control(server.url, `escalate/${v.id}`)).status).toBe('no_response')
+        expect((await escalate(server, g, v.id)).escalationLevel).toBe(2)
+        expect((await escalate(server, g, v.id)).escalationLevel).toBe(3)
+        expect((await escalate(server, g, v.id)).status).toBe('no_response')
     })
 
     it('the department head can answer for the department', async (ctx) => {

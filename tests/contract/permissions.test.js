@@ -24,16 +24,17 @@ describe('permissions', () => {
     })
 
     it('refuses unknown Condo tokens and a wrong guard PIN', async () => {
-        await expectCode(client(server.url)('mutation { authenticateWithCondoToken(data: { condoToken: "nope" }) { token } }'), 'UNAUTHENTICATED')
-        await expectCode(client(server.url)('mutation { guardDutyLogin(data: { gateId: "gate-main", deviceId: "x", pin: "0000", guardName: "X" }) { token } }'), 'UNAUTHENTICATED')
+        // contract 2.0: bad credentials are BAD_USER_INPUT / GATE_WRONG_CREDENTIALS
+        await expectCode(client(server.url)('mutation { authenticateWithCondoToken(data: { condoToken: "nope" }) { token } }'), 'GATE_WRONG_CREDENTIALS')
+        await expectCode(client(server.url)('mutation { guardDutyLogin(data: { gateId: "gate-main", deviceId: "x", pin: "0000", guardName: "X" }) { token } }'), 'GATE_WRONG_CREDENTIALS')
     })
 
     it('a resident never sees another flat\'s visitors', async () => {
         const v = await createVisit(g, 'hl-A-101', { visitorName: 'Private Guest' })
         const { allVisits } = await kiran.gql('query { allVisits { id } }')
         expect(allVisits.map(x => x.id)).not.toContain(v.id)
-        const { Visit } = await kiran.gql('query ($id: ID!) { Visit(where: { id: $id }) { id } }', { id: v.id })
-        expect(Visit).toBeNull()
+        // Keystone answers a single-record read of a record you can't see with AccessDeniedError (contract 2.0)
+        await expectCode(kiran.gql('query ($id: ID!) { Visit(where: { id: $id }) { id } }', { id: v.id }), 'FORBIDDEN')
         await expectCode(decide(kiran, v.id, 'approve'), 'NOT_FOUND')
         // the right flat does see it
         const mine = await asha.gql('query { allVisits(where: { status: pending }) { id } }')
@@ -65,7 +66,7 @@ describe('permissions', () => {
         const { allVisits } = await lake.gql('query { allVisits { id } }')
         expect(allVisits.map(x => x.id)).not.toContain(v.id)
         await expectCode(lake.gql('mutation { createVisitRequest(data: { gateId: "gate-main", hostLocationId: "hl-A-101", visitorName: "X", purpose: guest }) { id } }'), 'FORBIDDEN')
-        await expectCode(lake.gql('mutation { createVisitRequest(data: { gateId: "gate-lake", hostLocationId: "hl-A-101", visitorName: "X", purpose: guest }) { id } }'), 'BAD_USER_INPUT')
+        await expectCode(lake.gql('mutation { createVisitRequest(data: { gateId: "gate-lake", hostLocationId: "hl-A-101", visitorName: "X", purpose: guest }) { id } }'), 'NOT_FOUND')
     })
 
     it('guards see only names of hosts until a visit escalates', async () => {
@@ -75,7 +76,7 @@ describe('permissions', () => {
     })
 
     it('the guard keypad search finds flats by partial name', async () => {
-        const { allHostLocations } = await g.gql('query { allHostLocations(siteId: "site-society", search: "a10") { name } }')
+        const { allHostLocations } = await g.gql('query { allHostLocations(where: { site: { id: "site-society" }, name_contains_i: "a-10" }, sortBy: [name_ASC]) { name } }')
         expect(allHostLocations.map(l => l.name)).toEqual(['A-101', 'A-102'])
     })
 })

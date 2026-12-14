@@ -1,12 +1,48 @@
 // Shared helpers for the contract tests. Every test file gets its own server:
 // GATE_URL if set (the real apps/gate service), otherwise a fresh in-process mock.
 
+import { readFileSync } from 'node:fs'
+
 import WebSocket from 'ws'
 
-const external = process.env.GATE_URL ? process.env.GATE_URL.replace(/\/graphql\/?$/, '').replace(/\/$/, '') : null
+// GATE_URL may be given with or without the GraphQL path (/admin/api or /graphql).
+const baseOf = (u) => u.replace(/\/(admin\/api|graphql)\/?$/, '').replace(/\/$/, '')
+const external = process.env.GATE_URL ? baseOf(process.env.GATE_URL) : null
+
+/*
+ * The real service has UUIDs where the mock seed has readable ids (gate-main, hl-A-101, rv-sunita).
+ * `node apps/gate/bin/seed.js contract` writes the mapping; point SEED_IDS at it (and
+ * SEED_IDS_FACTORY at the factory one). Tests keep using the readable ids: requests are translated
+ * on the way out and responses on the way back.
+ */
+function loadIds (file) {
+    if (!file) return null
+    const toReal = JSON.parse(readFileSync(file, 'utf8'))
+    const toReadable = Object.fromEntries(Object.entries(toReal).map(([k, v]) => [v, k]))
+    return { toReal, toReadable }
+}
+const idMaps = { society: loadIds(process.env.SEED_IDS), factory: loadIds(process.env.SEED_IDS_FACTORY) }
+const urlIds = new Map()
+
+function translate (value, map) {
+    if (!map) return value
+    if (typeof value === 'string') return map[value] ?? value
+    if (Array.isArray(value)) return value.map(v => translate(v, map))
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, translate(v, map)]))
+    return value
+}
+
+function translateQuery (query, ids) {
+    if (!ids) return query
+    return query.replace(/"([A-Za-z0-9-]+)"/g, (m, id) => (ids.toReal[id] ? `"${ids.toReal[id]}"` : m))
+}
 
 export async function startServer ({ seed = 'society', autoApproveMs = 0 } = {}) {
-    if (external) return { url: external, external: true, close: async () => {} }
+    if (external) {
+        const url = seed === 'factory' && process.env.GATE_FACTORY_URL ? baseOf(process.env.GATE_FACTORY_URL) : external
+        urlIds.set(url, idMaps[seed === 'factory' ? 'factory' : 'society'])
+        return { url, external: true, close: async () => {} }
+    }
     const { startMockServer } = await import('../../contracts/mock-server/src/server.js')
     const s = await startMockServer({ port: 0, seed, autoApproveMs, quiet: true })
     return { url: s.url, external: false, close: s.close }
@@ -16,20 +52,25 @@ export class GqlError extends Error {
     constructor (errors) {
         super(errors.map(e => e.message).join('; '))
         this.errors = errors
-        this.code = errors[0]?.extensions?.code
+        // gate rules carry a specific extensions.type; branch on it first, then on the broad code
+        this.code = errors[0]?.extensions?.type || errors[0]?.extensions?.code
+        this.codes = [errors[0]?.extensions?.type, errors[0]?.extensions?.code].filter(Boolean)
+        // Keystone's generated lists and fields deny with AccessDeniedError (contract 2.0, "Field access")
+        if (errors[0]?.name === 'AccessDeniedError' || /^You do not have access/.test(errors[0]?.message || '')) this.codes.push('FORBIDDEN')
     }
 }
 
 export function client (url, token) {
+    const ids = urlIds.get(url)
     return async (query, variables = {}) => {
-        const res = await fetch(`${url}/graphql`, {
+        const res = await fetch(`${url}/admin/api`, {
             method: 'POST',
             headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-            body: JSON.stringify({ query, variables }),
+            body: JSON.stringify({ query: translateQuery(query, ids), variables: translate(variables, ids?.toReal) }),
         })
         const body = await res.json()
         if (body.errors?.length) throw new GqlError(body.errors)
-        return body.data
+        return translate(body.data, ids?.toReadable)
     }
 }
 
@@ -39,7 +80,7 @@ export async function expectCode (promise, code) {
         await promise
     } catch (err) {
         if (!(err instanceof GqlError)) throw err
-        if (err.code !== code) throw new Error(`Expected ${code}, got ${err.code}: ${err.message}`)
+        if (!err.codes.includes(code)) throw new Error(`Expected ${code}, got ${err.codes.join('/')}: ${err.message}`)
         return err
     }
     throw new Error(`Expected ${code}, but the call succeeded`)
@@ -74,11 +115,28 @@ export async function hasControls (url) {
 
 export const VISIT_FIELDS = 'id status escalationLevel purpose visitorName hostLocation { id name } gate { id } decidedBy { id name } createdAt'
 
+// Visits created through createVisit, so a test that leaves one pending can be cleaned up
+// (on the real service a pending visit keeps escalating in the worker and reveals phone numbers).
+const createdVisits = []
+
 export async function createVisit (g, hostLocationId, extra = {}) {
     const data = await g.gql(`mutation ($d: CreateVisitRequestInput!) { createVisitRequest(data: $d) { ${VISIT_FIELDS} } }`, {
         d: { gateId: g.gateId, hostLocationId, visitorName: 'Ravi Patel', visitorPhone: '+919800000000', purpose: 'guest', ...extra },
     })
+    if (g.me?.role === 'guard') createdVisits.push({ gql: g.gql, id: data.createVisitRequest.id })
     return data.createVisitRequest
+}
+
+/** Cancel every visit this test created that is still pending (setup.js runs it after each test). */
+export async function cancelLeftoverVisits () {
+    const list = createdVisits.splice(0)
+    for (const { gql, id } of list) {
+        try {
+            await gql('mutation ($id: ID!) { cancelVisitRequest(data: { visitId: $id }) { id } }', { id })
+        } catch {
+            // already decided, cancelled or escalated to the end: nothing to clean up
+        }
+    }
 }
 
 export async function decide (r, visitId, decision) {
@@ -93,21 +151,22 @@ export function socket (url, token) {
         const events = []
         const waiters = []
         ws.on('message', (raw) => {
-            const msg = JSON.parse(raw.toString())
+            const msg = translate(JSON.parse(raw.toString()), urlIds.get(url)?.toReadable)
             if (msg.type === 'ready') {
                 resolve({
                     events,
-                    next: (type, ms = 3000) => new Promise((res, rej) => {
-                        const found = events.find(e => e.type === type && !e.__taken)
+                    // next(type, ms, match): the next unseen event of that type (and, if given, for which match(event) is true)
+                    next: (type, ms = 3000, match = () => true) => new Promise((res, rej) => {
+                        const found = events.find(e => e.type === type && !e.__taken && match(e))
                         if (found) { found.__taken = true; return res(found) }
                         const t = setTimeout(() => rej(new Error(`No ${type} event within ${ms} ms`)), ms)
-                        waiters.push({ type, res: (e) => { clearTimeout(t); res(e) } })
+                        waiters.push({ type, match, res: (e) => { clearTimeout(t); res(e) } })
                     }),
                     close: () => ws.close(),
                 })
                 return
             }
-            const w = waiters.findIndex(x => x.type === msg.type)
+            const w = waiters.findIndex(x => x.type === msg.type && x.match(msg))
             if (w >= 0) { msg.__taken = true; events.push(msg); waiters.splice(w, 1)[0].res(msg) } else events.push(msg)
         })
         ws.on('open', () => ws.send(JSON.stringify({ type: 'auth', token })))
@@ -122,4 +181,23 @@ export const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 export function kolkataWeekday (date = new Date()) {
     const wd = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(date)
     return { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }[wd]
+}
+
+/**
+ * Move a pending visit to its next escalation level. The mock does it at once through its test
+ * control; the real service does it in its worker when the site's approvalTimeoutSec runs out
+ * (the contract seed sets it short with SEED_APPROVAL_TIMEOUT_SEC), so wait for the change.
+ * `reader` is any client that can read the visit (the guard who created it).
+ */
+export async function escalate (server, reader, visitId, timeoutMs = 20000) {
+    if (!server.external) return control(server.url, `escalate/${visitId}`)
+    const read = async () => (await reader.gql('query ($id: ID!) { Visit(where: { id: $id }) { id status escalationLevel } }', { id: visitId })).Visit
+    const before = await read()
+    const end = Date.now() + timeoutMs
+    while (Date.now() < end) {
+        await sleep(500)
+        const now = await read()
+        if (now.escalationLevel !== before.escalationLevel || now.status !== before.status) return now
+    }
+    throw new Error(`visit ${visitId} did not escalate within ${timeoutMs} ms`)
 }
