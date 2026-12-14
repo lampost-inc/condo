@@ -7,7 +7,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { client, expectCode, expectTooMany, guard, resident, startServer } from './helpers.js'
+import { client, expectCode, expectRefused, expectTooMany, guard, resident, startServer } from './helpers.js'
 
 let server, neha, g
 
@@ -24,9 +24,13 @@ beforeAll(async () => {
 afterAll(() => server.close())
 
 describe('abuse limits', () => {
-    it('guard PIN: 5 wrong tries per phone in 15 minutes, then even the right PIN waits', async () => {
+    it('guard PIN: the 5th wrong try per phone in 15 minutes locks it, and then even the right PIN waits', async () => {
         const device = `lim-pin-${rnd()}`
-        for (let i = 0; i < 5; i++) await expectCode(login(device, '0000'), 'GATE_WRONG_CREDENTIALS')
+        for (let i = 0; i < 4; i++) await expectCode(login(device, '0000'), 'GATE_WRONG_CREDENTIALS')
+        // the failure that reaches the limit is itself answered TOO_MANY_REQUESTS (as the real service does)
+        const fifth = await expectTooMany(login(device, '0000'))
+        expect(fifth).toBeGreaterThan(0)
+        expect(fifth).toBeLessThanOrEqual(15 * 60)
         const retry = await expectTooMany(login(device, '1234'))
         expect(retry).toBeGreaterThan(0)
         expect(retry).toBeLessThanOrEqual(15 * 60)
@@ -49,10 +53,12 @@ describe('abuse limits', () => {
         const { collectionOtp } = await read()
         const wrong = collectionOtp === '000000' ? '111111' : '000000'
         const collect = (otp) => g.gql('mutation ($d: ID!, $o: String!) { collectDelivery(data: { deliveryId: $d, otp: $o }) { status } }', { d: logDelivery.id, o: otp })
-        for (let i = 0; i < 5; i++) await expectCode(collect(wrong), 'DELIVERY_WRONG_OTP')
+        for (let i = 0; i < 4; i++) await expectCode(collect(wrong), 'DELIVERY_WRONG_OTP')
+        // the 5th wrong code kills it and says so; after that even the right code is refused
+        await expectTooMany(collect(wrong))
         await expectTooMany(collect(collectionOtp))
         // guards can't make a new code; the resident can
-        await expectCode(g.gql('mutation ($d: ID!) { regenerateCollectionOtp(data: { deliveryId: $d }) { id } }', { d: logDelivery.id }), 'FORBIDDEN')
+        await expectRefused(g.gql('mutation ($d: ID!) { regenerateCollectionOtp(data: { deliveryId: $d }) { id } }', { d: logDelivery.id }))
         const { regenerateCollectionOtp } = await neha.gql('mutation ($d: ID!) { regenerateCollectionOtp(data: { deliveryId: $d }) { status collectionOtp } }', { d: logDelivery.id })
         expect(regenerateCollectionOtp.status).toBe('at_gate')
         expect(regenerateCollectionOtp.collectionOtp).toMatch(/^\d{6}$/)

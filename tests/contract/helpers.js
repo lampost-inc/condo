@@ -227,3 +227,15 @@ export async function expectTooMany (promise) {
     const err = await expectCode(promise, 'TOO_MANY_REQUESTS')
     return err.errors[0]?.extensions?.retryAfterSec
 }
+
+/** A refusal, whether the server hides the record (NOT_FOUND) or refuses it (FORBIDDEN / AccessDeniedError). */
+export async function expectRefused (promise) {
+    try {
+        await promise
+    } catch (err) {
+        if (!(err instanceof GqlError)) throw err
+        if (!err.codes.some(c => c === 'FORBIDDEN' || c === 'NOT_FOUND')) throw new Error(`Expected a refusal, got ${err.codes.join('/')}: ${err.message}`)
+        return err
+    }
+    throw new Error('Expected a refusal, but the call succeeded')
+}

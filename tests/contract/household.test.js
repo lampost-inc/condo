@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { client, control, createVisit, escalate, expectCode, guard, hasControls, resident, startServer } from './helpers.js'
 
-let server, g, asha, rohan, kiran, controls
+let server, g, asha, rohan, kiran, controls, meeraInviteId
 
 const INVITE = 'id status invitedName invitedPhone relation receivesApprovals expiresAt acceptedAt acceptedHost { id } invitedBy { id name } hostLocation { id name }'
 const MEMBERS = 'householdMembers(hostLocationId: $l) { isManager isMe host { id name phone escalationOrder receivesApprovals } }'
@@ -57,6 +57,7 @@ describe('household members', () => {
 
     it('creates a pending invite, normalises the phone and expires it in 7 days', async () => {
         const inv = await invite(asha, { hostLocationId: 'hl-A-101', name: 'Meera Iyer', phone: '99000 00008', relation: 'family' })
+        meeraInviteId = inv.id
         expect(inv).toMatchObject({ status: 'pending', invitedPhone: '+919900000008', relation: 'family', invitedBy: { name: 'Asha Mehta' }, hostLocation: { name: 'A-101' } })
         const days = (new Date(inv.expiresAt) - Date.now()) / 86400000
         expect(days).toBeGreaterThan(6.9)
@@ -68,7 +69,7 @@ describe('household members', () => {
     })
 
     it('returns the same pending invite, with a fresh expiry, when the same phone is invited again', async () => {
-        const [first] = (await invitesOf(asha, 'hl-A-101')).filter(i => i.invitedPhone === '+919900000008' && i.status === 'pending')
+        const first = (await invitesOf(asha, 'hl-A-101')).find(i => i.id === meeraInviteId)
         const again = await invite(asha, { hostLocationId: 'hl-A-101', name: 'Meera Iyer', phone: '+91 99000-00008', relation: 'family' })
         expect(again.id).toBe(first.id)
         expect(new Date(again.expiresAt).getTime()).toBeGreaterThanOrEqual(new Date(first.expiresAt).getTime())
@@ -80,7 +81,7 @@ describe('household members', () => {
         expect(here).toBeTruthy()
         // added after the existing members
         expect(here.escalationOrder).toBeGreaterThan(2)
-        const [inv] = (await invitesOf(asha, 'hl-A-101')).filter(i => i.invitedPhone === '+919900000008')
+        const inv = (await invitesOf(asha, 'hl-A-101')).find(i => i.id === meeraInviteId)
         expect(inv.status).toBe('accepted')
         expect(inv.acceptedAt).toBeTruthy()
         expect(inv.acceptedHost.id).toBe(here.id)
@@ -146,10 +147,14 @@ describe('household members', () => {
         const { removeHouseholdMember } = await asha.gql('mutation ($h: ID!) { removeHouseholdMember(data: { hostId: $h }) { id } }', { h: meeraHost.id })
         expect(removeHouseholdMember.id).toBe(meeraHost.id)
         expect((await members(asha, 'hl-A-101')).map(m => m.host.id)).not.toContain(meeraHost.id)
-        // Meera's existing token no longer reaches A-101
+        // Meera's existing token no longer reaches A-101. With no flat left, the real service refuses
+        // her list reads outright (Keystone's access error); the mock gives an empty list. Either hides it.
         const v = await createVisit(g, 'hl-A-101', { visitorName: 'After Removal' })
-        const { allVisits } = await meera.gql('query { allVisits { id } }')
-        expect(allVisits.map(x => x.id)).not.toContain(v.id)
+        const seen = await meera.gql('query { allVisits { id } }').then(r => r.allVisits.map(x => x.id), (err) => {
+            expect(err.codes).toContain('FORBIDDEN')
+            return []
+        })
+        expect(seen).not.toContain(v.id)
         await expectCode(members(meera, 'hl-A-101'), 'FORBIDDEN')
         // and no push asks her any more, at any escalation level
         if (controls) {

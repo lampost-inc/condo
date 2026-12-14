@@ -245,6 +245,8 @@ export class Store {
         this.checkLimit(key, L.guardLoginFailures, L.guardLoginWindowSec, 'Too many wrong PINs on this phone')
         if (pin !== this.guardPin) {
             this.hit(key)
+            // as the real service: the failure that reaches the limit is itself answered TOO_MANY_REQUESTS
+            this.checkLimit(key, L.guardLoginFailures, L.guardLoginWindowSec, 'Too many wrong PINs on this phone')
             fail('WRONG_CREDENTIALS', 'Wrong PIN')
         }
         this.hits.delete(key)
@@ -685,7 +687,11 @@ export class Store {
         if (String(otp) !== d.collectionOtp) {
             const wrong = (this.otpWrong.get(d.id) || 0) + 1
             this.otpWrong.set(d.id, wrong)
-            if (wrong >= this.limits.collectionOtpWrong) d.collectionOtp = null
+            if (wrong >= this.limits.collectionOtpWrong) {
+                // as the real service: the wrong code that reaches the limit kills the code and says so
+                d.collectionOtp = null
+                tooMany(null, 'The collection code was blocked after too many wrong tries. Ask the resident for a new one.')
+            }
             fail('WRONG_OTP', 'Collection code does not match')
         }
         d.status = 'collected'
