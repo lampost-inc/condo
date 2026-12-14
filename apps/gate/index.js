@@ -1,3 +1,5 @@
+const { GateFilesMiddleware } = require('@app/gate/middlewares/files')
+const { CondoOIDCMiddleware } = require('@app/gate/middlewares/oidc')
 const { NextApp } = require('@open-keystone/app-next')
 
 const conf = require('@open-condo/config')
@@ -5,7 +7,7 @@ const { HealthCheck, getPostgresHealthCheck, getRedisHealthCheck } = require('@o
 const { prepareKeystone } = require('@open-condo/keystone/KSv5v6/v5/prepareKeystone')
 const { StitchSchemaMiddleware } = require('@open-condo/keystone/stitchSchema')
 
-const { CondoOIDCMiddleware } = require('@app/gate/middlewares/oidc')
+
 const { RealtimeMiddleware } = require('@gate/domains/gate/realtime')
 const { gateTokenBridge } = require('@gate/domains/gate/utils/serverSchema/tokens')
 
@@ -20,6 +22,8 @@ const schemas = () => [
 const apps = () => [
     new HealthCheck({ checks: [getPostgresHealthCheck(), getRedisHealthCheck()] }),
     new RealtimeMiddleware(),
+    // photos only through an access check (never served from storage directly)
+    new GateFilesMiddleware(),
     new StitchSchemaMiddleware({ apiUrl: '/graphql' }),
     // Condo staff sign-in for the admin screens; only when this app is registered in Condo (bin/prepare.js)
     ...(conf.OIDC_CONDO_CLIENT_CONFIG ? [new CondoOIDCMiddleware()] : []),
