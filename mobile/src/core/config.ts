@@ -21,6 +21,13 @@ export const GATE_WS_URL: string = process.env.EXPO_PUBLIC_GATE_WS_URL
 export const CONDO_URL: string = process.env.EXPO_PUBLIC_CONDO_URL || ''
 
 /**
+ * Condo's address service (apps/address-service), used by "Add my flat" to suggest society
+ * addresses the same way Condo's own apps do (GET <url>/suggest). Empty = the resident types
+ * the full address and Condo's registerResident resolves it server-side.
+ */
+export const ADDRESS_SERVICE_URL: string = (process.env.EXPO_PUBLIC_ADDRESS_SERVICE_URL || '').replace(/\/+$/, '')
+
+/**
  * Demo sign-in: the "demo accounts" shortcuts and the mock SMS flow (code 000000) that match
  * contracts/mock-server. Real Condo sign-in is used whenever CONDO_URL is set and this is off.
  */

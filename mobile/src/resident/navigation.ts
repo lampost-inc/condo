@@ -22,6 +22,7 @@ export type ResidentStack = {
     TicketDetail: { ticketId: string }
     Notices: undefined
     Household: undefined
+    AddFlat: undefined
     SwitchLocation: undefined
 }
 

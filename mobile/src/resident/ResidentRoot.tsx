@@ -5,7 +5,7 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { NavigationContainer } from '@react-navigation/native'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
 import { useLive } from '../core/live'
@@ -16,6 +16,7 @@ import { useTerms } from '../core/terms'
 import { colors } from '../core/theme'
 import { Loading } from '../core/ui'
 import { navigationRef, openApproval } from './navigation'
+import { AddFlatScreen } from './screens/AddFlatScreen'
 import { ApprovalScreen } from './screens/ApprovalScreen'
 import { DailyHelpAddScreen } from './screens/DailyHelpAddScreen'
 import { DailyHelpDetailScreen } from './screens/DailyHelpDetailScreen'
@@ -91,13 +92,21 @@ function GateAlerts (): null {
     return null
 }
 
+/** Signed in, no flat chosen: add one when there is none, otherwise pick (or add another). */
+function NoActiveFlat ({ hasFlats }: { hasFlats: boolean }): React.JSX.Element {
+    const [adding, setAdding] = useState(false)
+    if (!hasFlats) return <AddFlatScreen />
+    if (adding) return <AddFlatScreen onCancel={() => setAdding(false)} onDone={() => setAdding(false)} />
+    return <FlatPickerScreen onAddFlat={() => setAdding(true)} />
+}
+
 export function ResidentRoot (): React.JSX.Element {
     const { ready, token, me, activeHost } = useSession()
     const { t } = useTerms()
 
     if (!ready) return <Loading testID='resident.boot' />
     if (!token || !me) return <LoginScreen />
-    if (!activeHost) return <FlatPickerScreen />
+    if (!activeHost) return <NoActiveFlat hasFlats={me.hosts.length > 0} />
 
     return (
         <NavigationContainer ref={navigationRef}>
@@ -115,7 +124,10 @@ export function ResidentRoot (): React.JSX.Element {
                 <Stack.Screen name='Notices' component={NoticesScreen} options={{ title: t('notices') }} />
                 <Stack.Screen name='Household' component={HouseholdScreen} options={{ title: t('household') }} />
                 <Stack.Screen name='SwitchLocation' options={{ title: s('more.switchLocation', { hostLocation: t('hostLocation') }) }}>
-                    {({ navigation }) => <FlatPickerScreen onDone={() => navigation.goBack()} />}
+                    {({ navigation }) => <FlatPickerScreen onDone={() => navigation.goBack()} onAddFlat={() => navigation.navigate('AddFlat')} />}
+                </Stack.Screen>
+                <Stack.Screen name='AddFlat' options={{ title: s('addFlat.title', { hostLocation: t('hostLocation').toLowerCase() }), presentation: 'modal' }}>
+                    {({ navigation }) => <AddFlatScreen onCancel={() => navigation.goBack()} onDone={() => navigation.goBack()} />}
                 </Stack.Screen>
             </Stack.Navigator>
         </NavigationContainer>

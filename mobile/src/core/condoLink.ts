@@ -43,6 +43,9 @@ export function configureCondoLink (opts: { store?: SecretStore, fetch?: FetchLi
 let urlOverride: string | null = null
 export function condoUrl (): string { return urlOverride ?? CONDO_URL }
 
+/** The fetch used for Condo and its address service (a test fake when configured). */
+export function condoFetch (): FetchLike { return fetchImpl ?? ((input, init) => fetch(input, init)) }
+
 // ---------------------------------------------------------------- captcha seam
 
 /** Returns a captcha token for Condo's phone flow. */
