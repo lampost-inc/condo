@@ -3,26 +3,15 @@
 
 import { GraphQLScalarType } from 'graphql'
 
+import { accessDenied, fail } from './store.js'
+import { matchWhere, page, sortBy } from './where.js'
+
 const passthrough = (name) => new GraphQLScalarType({
     name,
     serialize: (v) => v,
     parseValue: (v) => v,
     parseLiteral: (ast) => ast.value,
 })
-
-const page = (rows, { first, skip } = {}) => {
-    const start = skip || 0
-    return first ? rows.slice(start, start + first) : rows.slice(start)
-}
-
-const sortRows = (rows, sortBy, fallback = 'createdAt_DESC') => {
-    const [field, dir] = ((sortBy && sortBy[0]) || fallback).split('_')
-    return [...rows].sort((a, b) => {
-        const x = a[field] ?? ''
-        const y = b[field] ?? ''
-        return dir === 'ASC' ? String(x).localeCompare(String(y)) : String(y).localeCompare(String(x))
-    })
-}
 
 async function saveUpload (store, upload) {
     if (!upload) return null
@@ -31,6 +20,19 @@ async function saveUpload (store, upload) {
     const id = `file-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
     store.files.set(id, { id, mimetype: file.type || 'application/octet-stream', bytes: Buffer.from(await file.arrayBuffer()) })
     return id
+}
+
+/** Keystone's generated mutations need dv and sender (contract 2.0). */
+function requireDvSender (data) {
+    if (!data || data.dv !== 1 || !data.sender || data.sender.dv !== 1 || !data.sender.fingerprint) {
+        fail('BAD_USER_INPUT', 'dv: 1 and sender: { dv: 1, fingerprint } are required')
+    }
+}
+
+/** Fields a guard must not select (contract 2.0, "Field access"): Keystone refuses them. */
+const guardDenied = (resolve) => (parent, args, ctx) => {
+    if (ctx.session?.role === 'guard') accessDenied()
+    return resolve(parent, args, ctx)
 }
 
 export function makeResolvers (store, baseUrl) {
@@ -50,11 +52,37 @@ export function makeResolvers (store, baseUrl) {
         return [...store.visits.values()].filter(v => locs.has(v.hostLocationId))
     }
 
+    // relations for Keystone where inputs (see where.js)
+    const R = {}
+    R.site = {}
+    R.gate = { site: { map: store.sites, relations: R.site } }
+    R.hostLocation = { site: { map: store.sites, relations: R.site } }
+    R.regularVisitor = { site: { map: store.sites }, hostLocations: { map: store.hostLocations, many: true, relations: R.hostLocation } }
+    R.visit = { gate: { map: store.gates, relations: R.gate }, hostLocation: { map: store.hostLocations, relations: R.hostLocation }, decidedBy: { map: store.hosts }, pass: { map: store.passes } }
+    R.pass = { hostLocation: { map: store.hostLocations, relations: R.hostLocation }, issuedBy: { map: store.hosts } }
+    R.attendance = { regularVisitor: { map: store.regularVisitors, relations: R.regularVisitor }, gate: { map: store.gates, relations: R.gate } }
+    R.delivery = { hostLocation: { map: store.hostLocations, relations: R.hostLocation }, gate: { map: store.gates, relations: R.gate }, visit: { map: store.visits } }
+    R.entryLog = { gate: { map: store.gates, relations: R.gate }, hostLocation: { map: store.hostLocations, relations: R.hostLocation }, exitGate: { map: store.gates, relations: R.gate } }
+
+    const list = (rows, relations, { where, search, sortBy: order, first, skip } = {}, fallbackOrder) => {
+        let out = rows.filter(r => matchWhere(r, where, relations))
+        if (search) out = out.filter(r => JSON.stringify([r.name, r.visitorName, r.courier, r.personName]).toLowerCase().includes(search.toLowerCase()))
+        return page(sortBy(out, order, fallbackOrder), { first, skip })
+    }
+
+    /** Store refusals inside generated mutations come back as Keystone access errors. */
+    const asKeystone = (fn) => {
+        try {
+            return fn()
+        } catch (err) {
+            if (['FORBIDDEN', 'NOT_FOUND'].includes(err.extensions?.code)) accessDenied()
+            throw err
+        }
+    }
+
     return {
-        DateTime: passthrough('DateTime'),
-        Date: passthrough('Date'),
-        Time: passthrough('Time'),
         JSON: passthrough('JSON'),
+        FileMeta: passthrough('FileMeta'),
 
         Site: {},
         Gate: { site: (g) => site(g, 'siteId') },
@@ -63,7 +91,8 @@ export function makeResolvers (store, baseUrl) {
         Host: {
             site: (h) => site(h, 'siteId'),
             hostLocation: (h) => loc(h, 'hostLocationId'),
-            phone: (h, _, ctx) => (ctx.session?.role === 'guard' ? (h.__guardMayCall ? h.phone : null) : h.phone),
+            // guards reach phone numbers only through hostsForLocation (HostContact)
+            phone: guardDenied((h) => h.phone),
         },
         Visit: {
             gate: (v) => gate(v, 'gateId'),
@@ -77,12 +106,16 @@ export function makeResolvers (store, baseUrl) {
             hostLocation: (p) => loc(p, 'hostLocationId'),
             issuedBy: (p) => host(p, 'issuedById'),
             shareText: (p) => store.shareText(p),
+            code: guardDenied((p) => p.code),
+            qrToken: guardDenied((p) => p.qrToken),
         },
         RegularVisitor: {
             site: (r) => site(r, 'siteId'),
             photo: (r) => fileOf(r.photoId),
             hostLocations: (r) => r.hostLocationIds.map(id => store.hostLocations.get(id)).filter(Boolean),
             isInside: (r) => !!store.openAttendance(r.id),
+            accessCode: guardDenied((r) => r.accessCode),
+            qrToken: guardDenied((r) => r.qrToken),
         },
         Attendance: {
             regularVisitor: (a) => store.regularVisitors.get(a.regularVisitorId),
@@ -93,7 +126,7 @@ export function makeResolvers (store, baseUrl) {
             gate: (d) => gate(d, 'gateId'),
             photo: (d) => fileOf(d.photoId),
             visit: (d) => (d.visitId ? store.visits.get(d.visitId) : null),
-            collectionOtp: (d, _, ctx) => (ctx.session && ctx.session.role !== 'guard' ? d.collectionOtp : null),
+            collectionOtp: guardDenied((d) => d.collectionOtp),
         },
         EntryLog: {
             gate: (e) => gate(e, 'gateId'),
@@ -116,93 +149,58 @@ export function makeResolvers (store, baseUrl) {
                 }
             },
 
-            allVisits: (_, { where = {}, first, skip, sortBy }, ctx) => {
-                const s = store.requireSession(ctx)
-                let rows = visibleVisits(s)
-                if (where.gate) rows = rows.filter(v => v.gateId === where.gate.id)
-                if (where.hostLocation) rows = rows.filter(v => v.hostLocationId === where.hostLocation.id)
-                if (where.status) rows = rows.filter(v => v.status === where.status)
-                if (where.status_in) rows = rows.filter(v => where.status_in.includes(v.status))
-                if (where.createdAt_gte) rows = rows.filter(v => v.createdAt >= new Date(where.createdAt_gte).toISOString())
-                if (where.createdAt_lte) rows = rows.filter(v => v.createdAt <= new Date(where.createdAt_lte).toISOString())
-                return page(sortRows(rows, sortBy), { first, skip })
-            },
+            allVisits: (_, args, ctx) => list(visibleVisits(store.requireSession(ctx)), R.visit, args, 'createdAt_DESC'),
             Visit: (_, { where }, ctx) => {
-                const s = store.requireSession(ctx)
-                return visibleVisits(s).find(v => v.id === where.id) || null
+                const v = visibleVisits(store.requireSession(ctx)).find(x => x.id === where.id)
+                return v || accessDenied() // Keystone: a record you can't see is an access error
             },
 
-            allPasses: (_, { where = {}, first, skip }, ctx) => {
-                const s = store.requireSession(ctx)
-                const locs = store.visibleLocationIds(s)
-                let rows = [...store.passes.values()].filter(p => locs.has(p.hostLocationId))
-                if (where.hostLocation) rows = rows.filter(p => p.hostLocationId === where.hostLocation.id)
-                if (where.isRevoked !== undefined && where.isRevoked !== null) rows = rows.filter(p => p.isRevoked === where.isRevoked)
-                if (where.validTo_gte) rows = rows.filter(p => p.validTo >= new Date(where.validTo_gte).toISOString())
-                return page(sortRows(rows), { first, skip })
+            allPasses: (_, args, ctx) => {
+                const locs = store.visibleLocationIds(store.requireSession(ctx))
+                return list([...store.passes.values()].filter(p => locs.has(p.hostLocationId)), R.pass, args, 'createdAt_DESC')
             },
             Pass: (_, { where }, ctx) => {
                 const s = store.requireSession(ctx)
                 const p = store.passes.get(where.id)
-                return p && store.canSeeLocation(s, p.hostLocationId) ? p : null
+                return p && store.canSeeLocation(s, p.hostLocationId) ? p : accessDenied()
             },
 
-            allRegularVisitors: (_, { where = {}, first, skip }, ctx) => {
+            allRegularVisitors: (_, args, ctx) => {
                 const s = store.requireSession(ctx)
                 const locs = store.visibleLocationIds(s)
-                let rows = [...store.regularVisitors.values()].filter(r => r.siteId === s.siteId && r.hostLocationIds.some(l => locs.has(l)))
-                if (where.hostLocations_some) rows = rows.filter(r => r.hostLocationIds.includes(where.hostLocations_some.id))
-                if (where.isActive !== undefined && where.isActive !== null) rows = rows.filter(r => r.isActive === where.isActive)
-                return page(rows.sort((a, b) => a.name.localeCompare(b.name)), { first, skip })
+                const rows = [...store.regularVisitors.values()].filter(r => r.siteId === s.siteId && r.hostLocationIds.some(l => locs.has(l)))
+                return list(rows, R.regularVisitor, args, 'name_ASC')
             },
-            allAttendances: (_, { where = {}, first, skip }, ctx) => {
-                const s = store.requireSession(ctx)
-                const locs = store.visibleLocationIds(s)
-                let rows = [...store.attendances.values()].filter(a => store.regularVisitors.get(a.regularVisitorId).hostLocationIds.some(l => locs.has(l)))
-                if (where?.regularVisitor?.id) rows = rows.filter(a => a.regularVisitorId === where.regularVisitor.id)
-                if (where?.gate?.id) rows = rows.filter(a => a.gateId === where.gate.id)
-                return page(rows.sort((a, b) => b.inAt.localeCompare(a.inAt)), { first, skip })
+            allAttendances: (_, args, ctx) => {
+                const locs = store.visibleLocationIds(store.requireSession(ctx))
+                const rows = [...store.attendances.values()].filter(a => store.regularVisitors.get(a.regularVisitorId).hostLocationIds.some(l => locs.has(l)))
+                return list(rows, R.attendance, args, 'inAt_DESC')
             },
             attendanceMonth: (_, args, ctx) => store.attendanceMonth(ctx, args),
 
-            allDeliveries: (_, { where = {}, first, skip }, ctx) => {
-                const s = store.requireSession(ctx)
-                const locs = store.visibleLocationIds(s)
-                let rows = [...store.deliveries.values()].filter(d => locs.has(d.hostLocationId))
-                if (where.hostLocation) rows = rows.filter(d => d.hostLocationId === where.hostLocation.id)
-                if (where.gate) rows = rows.filter(d => d.gateId === where.gate.id)
-                if (where.status) rows = rows.filter(d => d.status === where.status)
-                if (where.status_in) rows = rows.filter(d => where.status_in.includes(d.status))
-                return page(rows.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)), { first, skip })
+            allDeliveries: (_, args, ctx) => {
+                const locs = store.visibleLocationIds(store.requireSession(ctx))
+                return list([...store.deliveries.values()].filter(d => locs.has(d.hostLocationId)), R.delivery, args, 'receivedAt_DESC')
             },
 
-            allEntryLogs: (_, { where = {}, first, skip }, ctx) => {
+            allEntryLogs: (_, args, ctx) => {
                 const s = store.requireSession(ctx)
                 const locs = store.visibleLocationIds(s)
                 let rows = [...store.entryLogs.values()].filter(e => store.gates.get(e.gateId).siteId === s.siteId)
                 if (s.role === 'host') rows = rows.filter(e => e.hostLocationId && locs.has(e.hostLocationId))
-                if (where.gate) rows = rows.filter(e => e.gateId === where.gate.id)
-                if (where.hostLocation) rows = rows.filter(e => e.hostLocationId === where.hostLocation.id)
-                if (where.kind) rows = rows.filter(e => e.kind === where.kind)
-                if (where.outAt_is_null === true) rows = rows.filter(e => !e.outAt)
-                if (where.outAt_is_null === false) rows = rows.filter(e => !!e.outAt)
-                if (where.inAt_gte) rows = rows.filter(e => e.inAt >= new Date(where.inAt_gte).toISOString())
-                return page(rows.sort((a, b) => b.inAt.localeCompare(a.inAt)), { first, skip })
+                return list(rows, R.entryLog, args, 'inAt_DESC')
             },
             insideNow: (_, args, ctx) => store.insideNow(ctx, args),
 
-            allHostLocations: (_, { siteId, search, first }, ctx) => {
-                const s = store.requireSession(ctx)
-                if (siteId !== s.siteId) return []
-                const locs = store.visibleLocationIds(s)
-                const q = (search || '').toLowerCase().replace(/[\s-]/g, '')
-                let rows = [...store.hostLocations.values()].filter(l => l.siteId === siteId && locs.has(l.id))
-                if (q) rows = rows.filter(l => l.name.toLowerCase().replace(/[\s-]/g, '').includes(q))
-                rows.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
-                return first ? rows.slice(0, first) : rows
+            allHostLocations: (_, args, ctx) => {
+                const locs = store.visibleLocationIds(store.requireSession(ctx))
+                return list([...store.hostLocations.values()].filter(l => locs.has(l.id)), R.hostLocation, args, 'name_ASC')
             },
-            hostsForLocation: (_, args, ctx) => store.hostsForLocation(ctx, args)
-                .map(h => (ctx.session?.role === 'guard' && h.phone ? { ...h, __guardMayCall: true } : h)),
+            // HostContact: only the fields the guard's call button needs
+            hostsForLocation: (_, args, ctx) => store.hostsForLocation(ctx, args).map(h => ({
+                id: h.id, name: h.name, phone: h.phone ?? null, escalationOrder: h.escalationOrder,
+                receivesApprovals: h.receivesApprovals, isLocationHead: h.isLocationHead,
+            })),
 
             offlineSnapshot: (_, args, ctx) => store.offlineSnapshot(ctx, args),
         },
@@ -237,15 +235,31 @@ export function makeResolvers (store, baseUrl) {
             decideVisitRequest: (_, { data }, ctx) => store.decideVisitRequest(ctx, data),
             createGuestPass: (_, { data }, ctx) => store.createGuestPass(ctx, data),
             revokeGuestPass: (_, { data }, ctx) => store.revokeGuestPass(ctx, data),
+            // Keystone's generated mutations (contract 2.0): connect syntax, dv + sender, access errors
             createRegularVisitor: async (_, { data }, ctx) => {
                 store.requireHost(ctx)
+                requireDvSender(data)
                 const photoId = await saveUpload(store, data.photo)
-                return store.createRegularVisitor(ctx, { ...data, photo: undefined, photoId })
+                const input = {
+                    siteId: data.site?.connect?.id,
+                    hostLocationIds: (data.hostLocations?.connect || []).map(c => c.id),
+                    name: data.name, phone: data.phone, role: data.role, permitExpiresOn: data.permitExpiresOn, photoId,
+                }
+                const rv = asKeystone(() => store.createRegularVisitor(ctx, input))
+                for (const k of ['entryAlertsEnabled', 'isActive']) if (data[k] !== undefined && data[k] !== null) rv[k] = data[k]
+                return rv
             },
             updateRegularVisitor: async (_, { id, data }, ctx) => {
                 store.requireHost(ctx)
+                requireDvSender(data)
                 const photoId = await saveUpload(store, data.photo)
-                return store.updateRegularVisitor(ctx, id, { ...data, photo: undefined, photoId })
+                const input = { ...data, dv: undefined, sender: undefined, photo: undefined, site: undefined, hostLocations: undefined, photoId }
+                if (data.hostLocations) {
+                    const current = store.regularVisitors.get(id)?.hostLocationIds || []
+                    const kept = data.hostLocations.disconnectAll ? [] : current.filter(l => !(data.hostLocations.disconnect || []).some(d => d.id === l))
+                    input.hostLocationIds = [...new Set([...kept, ...(data.hostLocations.connect || []).map(c => c.id)])]
+                }
+                return asKeystone(() => store.updateRegularVisitor(ctx, id, input))
             },
             collectDelivery: (_, { data }, ctx) => store.collectDelivery(ctx, data),
         },

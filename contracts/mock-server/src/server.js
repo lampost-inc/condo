@@ -1,4 +1,4 @@
-// Mock Gate service: GraphQL at /graphql, live events at /ws, test controls at /__control.
+// Mock Gate service (contract 2.0): GraphQL at /admin/api (and /graphql), live events at /ws, test controls at /__control.
 //
 //   PORT=4100 SEED=society|factory AUTO_APPROVE_MS=0 ESCALATION_TIMEOUT_SEC=<override> GUARD_PIN=1234 node src/server.js
 
@@ -64,7 +64,7 @@ export function startMockServer ({
 
     const server = createServer((req, res) => {
         const url = new URL(req.url, baseUrl)
-        if (url.pathname === '/health') return json(res, 200, { ok: true, seed, contractVersion: 1 })
+        if (url.pathname === '/health') return json(res, 200, { ok: true, seed, contractVersion: 2 })
         if (url.pathname.startsWith('/__files/')) {
             const f = store.files.get(url.pathname.slice('/__files/'.length))
             if (!f) return json(res, 404, { error: 'not found' })
@@ -92,6 +92,8 @@ export function startMockServer ({
                 return json(res, 400, { error: err.message })
             }
         }
+        // contract 2.0: the real service serves GraphQL at /admin/api; /graphql stays for 1.x clients
+        if (url.pathname === '/admin/api') req.url = `/graphql${url.search}`
         return yoga(req, res)
     })
 
@@ -123,7 +125,7 @@ export function startMockServer ({
         server.listen(port, () => {
             const actual = server.address().port
             baseUrl = `http://localhost:${actual}`
-            if (!quiet) console.log(`Mock Gate service (${seed}) on ${baseUrl}/graphql  ws://localhost:${actual}/ws`)
+            if (!quiet) console.log(`Mock Gate service (${seed}) on ${baseUrl}/admin/api  ws://localhost:${actual}/ws`)
             resolve({
                 url: baseUrl, port: actual, store,
                 close: () => new Promise(r => { for (const c of clients) c.ws.terminate(); wss.close(); server.close(() => r()) }),

@@ -17,9 +17,39 @@ const TERMS = {
     factory: JSON.parse(readFileSync(join(here, '../../terms/factory.json'), 'utf8')),
 }
 
-export const fail = (code, message) => { throw new GraphQLError(message, { extensions: { code } }) }
+// Contract 2.0 errors: extensions.code is broad, extensions.type names the gate rule (CHANGES-2.0.md, "Errors").
+const ERRORS = {
+    UNAUTHENTICATED: ['UNAUTHENTICATED', null],
+    FORBIDDEN: ['FORBIDDEN', 'GATE_NOT_ALLOWED'],
+    NOT_FOUND: ['NOT_FOUND', 'GATE_NOT_FOUND'],
+    BAD_USER_INPUT: ['BAD_USER_INPUT', 'GATE_INVALID_INPUT'],
+    WRONG_CREDENTIALS: ['BAD_USER_INPUT', 'GATE_WRONG_CREDENTIALS'],
+    NO_SITE: ['BAD_USER_INPUT', 'GATE_NO_SITE'],
+    VISIT_NOT_PENDING: ['BAD_USER_INPUT', 'VISIT_ALREADY_DECIDED'],
+    ALREADY_EXITED: ['BAD_USER_INPUT', 'GATE_ALREADY_CLOSED'],
+    DELIVERY_NOT_AT_GATE: ['BAD_USER_INPUT', 'GATE_ALREADY_CLOSED'],
+    WRONG_OTP: ['BAD_USER_INPUT', 'DELIVERY_WRONG_OTP'],
+}
+export const fail = (kind, message) => {
+    const [code, type] = ERRORS[kind] || [kind, null]
+    throw new GraphQLError(message, { extensions: type ? { code, type } : { code } })
+}
+/** What Keystone's generated lists answer when access rules hide or refuse a record. */
+export const accessDenied = () => {
+    throw new GraphQLError('You do not have access to this resource', { extensions: { code: 'INTERNAL_SERVER_ERROR', name: 'AccessDeniedError' } })
+}
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex')
+
+/**
+ * Is a site-local moment inside a recurrence? Overnight windows (fromTime > toTime) run past
+ * midnight: the part after midnight belongs to the previous day's entry in daysOfWeek.
+ */
+export function withinRecurrence (r, p) {
+    if (r.fromTime < r.toTime) return r.daysOfWeek.includes(p.weekday) && p.time >= r.fromTime && p.time <= r.toTime
+    const yesterday = p.weekday === 1 ? 7 : p.weekday - 1
+    return (r.daysOfWeek.includes(p.weekday) && p.time >= r.fromTime) || (r.daysOfWeek.includes(yesterday) && p.time <= r.toTime)
+}
 const nowIso = () => new Date().toISOString()
 let seq = 0
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}-${(++seq).toString(36)}`
@@ -135,9 +165,9 @@ export class Store {
         const m = /^demo-resident-(\d+)/.exec(condoToken || '')
         if (m) condoUserId = `condo-user-${m[1]}`
         else if ((condoToken || '').startsWith('demo-admin')) role = 'site_admin'
-        else fail('UNAUTHENTICATED', 'Unknown Condo token (mock accepts demo-resident-<n> or demo-admin)')
+        else fail('WRONG_CREDENTIALS', 'Condo token is not valid (the mock accepts demo-resident-<n> or demo-admin)')
         const hostIds = condoUserId ? this.hostIdsForUser(condoUserId) : []
-        if (role === 'host' && hostIds.length === 0) fail('UNAUTHENTICATED', 'This Condo user is not a host anywhere')
+        if (role === 'host' && hostIds.length === 0) fail('WRONG_CREDENTIALS', 'Condo token is not valid')
         const siteId = hostIds.length ? this.hosts.get(hostIds[0]).siteId : [...this.sites.keys()][0]
         const token = `tok-${role}-${randomBytes(12).toString('hex')}`
         const session = { token, role, condoUserId, hostIds, siteId, guardDeviceId: null, name: hostIds.length ? this.hosts.get(hostIds[0]).name : 'Site admin' }
@@ -147,7 +177,7 @@ export class Store {
 
     guardDutyLogin ({ gateId, deviceId, pin, guardName }) {
         const gate = this.get(this.gates, gateId, 'Gate')
-        if (pin !== this.guardPin) fail('UNAUTHENTICATED', 'Wrong PIN')
+        if (pin !== this.guardPin) fail('WRONG_CREDENTIALS', 'Wrong PIN')
         let device = [...this.guardDevices.values()].find(d => d.deviceId === deviceId)
         if (!device) {
             device = { id: newId('gd'), gateId, deviceId, label: null, onDutyGuardName: guardName, lastSeenAt: nowIso() }
@@ -186,6 +216,8 @@ export class Store {
     guardGate (s, gateId) {
         const gate = this.get(this.gates, gateId, 'Gate')
         if (gate.siteId !== s.siteId) fail('FORBIDDEN', 'Gate belongs to another site')
+        // a guard device works at the gate it signed in to (the real service answers the same)
+        if (s.role === 'guard' && s.gateId && s.gateId !== gate.id) fail('FORBIDDEN', 'You are not on duty at this gate')
         return gate
     }
 
@@ -202,7 +234,7 @@ export class Store {
         return this.remember(input.clientRequestId && `visit:${input.clientRequestId}`, () => {
             const gate = this.guardGate(s, input.gateId)
             const loc = this.get(this.hostLocations, input.hostLocationId, 'HostLocation')
-            if (loc.siteId !== gate.siteId) fail('BAD_USER_INPUT', 'Location is at another site')
+            if (loc.siteId !== gate.siteId) fail('NOT_FOUND', 'HostLocation not found') // another site's location is invisible, as on the real service
             if (!input.visitorName?.trim()) fail('BAD_USER_INPUT', 'visitorName is required')
             const now = Date.now()
             const visit = {
@@ -349,11 +381,14 @@ export class Store {
         const validFrom = new Date(input.validFrom)
         const validTo = new Date(input.validTo)
         if (!(validTo > validFrom)) fail('BAD_USER_INPUT', 'validTo must be after validFrom')
+        if (validTo <= new Date()) fail('BAD_USER_INPUT', 'validTo is in the past')
         if (input.kind === 'recurring' && !input.recurrence) fail('BAD_USER_INPUT', 'recurrence is required for recurring passes')
         if (input.recurrence) {
             const r = input.recurrence
             if (!r.daysOfWeek.length || r.daysOfWeek.some(d => d < 1 || d > 7)) fail('BAD_USER_INPUT', 'daysOfWeek must be 1..7')
-            if (!/^\d\d:\d\d$/.test(r.fromTime) || !/^\d\d:\d\d$/.test(r.toTime) || r.fromTime >= r.toTime) fail('BAD_USER_INPUT', 'fromTime must be before toTime (HH:MM)')
+            if (!/^\d\d:\d\d$/.test(r.fromTime) || !/^\d\d:\d\d$/.test(r.toTime)) fail('BAD_USER_INPUT', 'fromTime and toTime must be HH:MM')
+            // fromTime after toTime is an overnight window (e.g. 18:00-09:00), as on the real service
+            if (r.fromTime === r.toTime) fail('BAD_USER_INPUT', 'fromTime and toTime must differ')
         }
         const now = new Date()
         const taken = new Set([...this.passes.values()]
@@ -402,7 +437,7 @@ export class Store {
         if (pass.recurrence) {
             const p = localParts(at, this.sites.get(siteId).timezone)
             const r = pass.recurrence
-            if (!r.daysOfWeek.includes(p.weekday) || p.time < r.fromTime || p.time > r.toTime) return 'outside_time_window'
+            if (!withinRecurrence(r, p)) return 'outside_time_window'
         }
         if (pass.maxUses !== null && pass.uses >= pass.maxUses) return 'used_up'
         return null
@@ -542,7 +577,7 @@ export class Store {
         return this.remember(input.clientRequestId && `delivery:${input.clientRequestId}`, () => {
             const gate = this.guardGate(s, input.gateId)
             const loc = this.get(this.hostLocations, input.hostLocationId, 'HostLocation')
-            if (loc.siteId !== gate.siteId) fail('BAD_USER_INPUT', 'Location is at another site')
+            if (loc.siteId !== gate.siteId) fail('NOT_FOUND', 'HostLocation not found') // another site's location is invisible, as on the real service
             if (input.visitId) {
                 const v = this.get(this.visits, input.visitId, 'Visit')
                 if (v.hostLocationId !== loc.id || v.status !== 'leave_at_gate') fail('BAD_USER_INPUT', 'Visit is not a leave-at-gate delivery for this location')
@@ -619,8 +654,10 @@ export class Store {
         const hosts = this.hostsOfLocation(hostLocationId).sort((a, b) => a.escalationOrder - b.escalationOrder)
         if (s.role !== 'guard') return hosts
         // guards get phone numbers only once a visit for this location has escalated or gone unanswered
+        // ... and a no_response keeps them visible for 30 minutes, as on the real service
+        const recent = Date.now() - 30 * 60 * 1000
         const escalated = [...this.visits.values()].some(v => v.hostLocationId === hostLocationId
-            && ((v.status === 'pending' && v.escalationLevel > 1) || v.status === 'no_response'))
+            && ((v.status === 'pending' && v.escalationLevel > 1) || (v.status === 'no_response' && new Date(v.updatedAt).getTime() >= recent)))
         return hosts.map(h => ({ ...h, phone: escalated ? h.phone : null }))
     }
 }
