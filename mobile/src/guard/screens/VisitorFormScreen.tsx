@@ -7,7 +7,7 @@ import { PhotoField } from '../components/PhotoField'
 import { BigButton, Body, Card, Chip, Field, Screen, s } from '../components/ui'
 import { useGuard } from '../context'
 import { useGateVisits } from '../hooks/visits'
-import { gs, PURPOSES, purposeLabel } from '../strings'
+import { gs, guardErrorText, PURPOSES, purposeLabel } from '../strings'
 
 import type { UploadFile } from '../api'
 import type { GuardScreenProps } from '../navigation'
@@ -44,7 +44,7 @@ export function VisitorFormScreen ({ navigation, route }: GuardScreenProps<'Visi
                 navigation.popToTop()
             }
         } catch (e) {
-            setMessage({ tone: 'danger', text: gs('common.error', terms, { message: e instanceof Error ? e.message : String(e) }) })
+            setMessage({ tone: 'danger', text: guardErrorText(e, terms) })
         } finally {
             setBusy(false)
         }

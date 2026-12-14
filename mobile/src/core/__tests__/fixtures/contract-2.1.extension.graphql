@@ -1,0 +1,58 @@
+# Contract 2.1 additions, written from contracts/CHANGES-2.1.md.
+# contract.test.ts extends contracts/schema.graphql with this file ONLY while the
+# generated schema doesn't have them yet (it still says CONTRACT_VERSION = 2.0).
+# Once the Gate service's regenerated 2.1 schema lands, the real file is used and
+# this extension is ignored, so any naming drift shows up as a test failure.
+
+enum HouseholdInviteStatusType { pending accepted revoked expired }
+enum HouseholdRelationType { family tenant staff other }
+
+type HouseholdInvite {
+  id: ID!
+  hostLocation: HostLocation
+  invitedName: String
+  invitedPhone: String
+  relation: HouseholdRelationType
+  status: HouseholdInviteStatusType
+  invitedBy: Host
+  expiresAt: String
+  acceptedAt: String
+  createdAt: String
+}
+
+type HouseholdMember {
+  host: Host!
+  isManager: Boolean!
+  isMe: Boolean!
+}
+
+input HouseholdInviteWhereInput {
+  hostLocation: HostLocationWhereInput
+  status: HouseholdInviteStatusType
+  status_in: [HouseholdInviteStatusType]
+}
+
+input InviteHouseholdMemberInput {
+  hostLocationId: ID!
+  name: String!
+  phone: String!
+  relation: HouseholdRelationType!
+  receivesApprovals: Boolean
+}
+input RevokeHouseholdInviteInput { inviteId: ID! }
+input RemoveHouseholdMemberInput { hostId: ID! }
+input UpdateHouseholdMemberInput { hostId: ID! receivesApprovals: Boolean escalationOrder: Int }
+input RegenerateCollectionOtpInput { deliveryId: ID! }
+
+extend type Query {
+  householdMembers(hostLocationId: ID!): [HouseholdMember!]!
+  allHouseholdInvites(where: HouseholdInviteWhereInput, first: Int, skip: Int): [HouseholdInvite]
+}
+
+extend type Mutation {
+  inviteHouseholdMember(data: InviteHouseholdMemberInput!): HouseholdInvite!
+  revokeHouseholdInvite(data: RevokeHouseholdInviteInput!): HouseholdInvite!
+  removeHouseholdMember(data: RemoveHouseholdMemberInput!): Host!
+  updateHouseholdMember(data: UpdateHouseholdMemberInput!): Host!
+  regenerateCollectionOtp(data: RegenerateCollectionOtpInput!): Delivery!
+}

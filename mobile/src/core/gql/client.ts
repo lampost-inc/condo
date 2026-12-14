@@ -25,6 +25,40 @@ export class GraphQLError extends Error {
     }
 }
 
+/**
+ * The Gate service refused because of an abuse limit (contract 2.1, "Abuse limits"):
+ * extensions.code = 'TOO_MANY_REQUESTS' with extensions.retryAfterSec, or a bare HTTP 429.
+ */
+export class RateLimitError extends GraphQLError {
+    readonly retryAfterSec: number
+
+    constructor (message: string, errors: GraphQLError['errors'], status: number | undefined, retryAfterSec: number) {
+        super(message, errors, status)
+        this.name = 'RateLimitError'
+        this.retryAfterSec = retryAfterSec
+    }
+}
+
+const DEFAULT_RETRY_AFTER_SEC = 60
+
+function positiveSeconds (value: unknown): number | null {
+    const n = typeof value === 'string' ? Number(value) : value
+    return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.ceil(n) : null
+}
+
+/**
+ * Seconds to wait if `err` is a rate-limit refusal, else null. Duck-typed so code that
+ * only sees plain errors (the guard's offline queue) can use it too.
+ */
+export function retryAfterSecOf (err: unknown): number | null {
+    if (!err || typeof err !== 'object') return null
+    const e = err as { name?: string, retryAfterSec?: unknown, code?: unknown, status?: unknown }
+    if (e.name === 'RateLimitError' || e.code === 'TOO_MANY_REQUESTS' || e.status === 429) {
+        return positiveSeconds(e.retryAfterSec) ?? DEFAULT_RETRY_AFTER_SEC
+    }
+    return null
+}
+
 export class NetworkError extends Error {
     constructor (message: string) {
         super(message)
@@ -113,9 +147,19 @@ export class GraphQLClient {
         try {
             json = await res.json()
         } catch {
+            if (res.status === 429) {
+                const retryAfter = positiveSeconds(res.headers?.get?.('Retry-After')) ?? DEFAULT_RETRY_AFTER_SEC
+                throw new RateLimitError('Too many requests', [{ message: 'HTTP 429' }], 429, retryAfter)
+            }
             throw new GraphQLError(`Bad response (${res.status})`, [{ message: `HTTP ${res.status}` }], res.status)
         }
         if (json.errors?.length) {
+            const limited = json.errors.find(e => e.extensions?.code === 'TOO_MANY_REQUESTS')
+            if (limited || res.status === 429) {
+                const retryAfter = positiveSeconds(limited?.extensions?.retryAfterSec)
+                    ?? positiveSeconds(res.headers?.get?.('Retry-After')) ?? DEFAULT_RETRY_AFTER_SEC
+                throw new RateLimitError((limited ?? json.errors[0]).message, json.errors, res.status, retryAfter)
+            }
             const err = new GraphQLError(json.errors[0].message, json.errors, res.status)
             if (err.code === 'UNAUTHENTICATED' || res.status === 401) this.opts.onUnauthenticated?.()
             throw err
@@ -125,8 +169,16 @@ export class GraphQLClient {
     }
 }
 
+/** "Too many attempts. Try again in N minutes." (N rounded up, at least 1). */
+export function rateLimitMessage (retryAfterSec: number): string {
+    const minutes = Math.max(1, Math.ceil(retryAfterSec / 60))
+    return `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
+}
+
 /** Human-readable message for any error thrown by the client. */
 export function errorMessage (err: unknown): string {
+    const retryAfter = retryAfterSecOf(err)
+    if (retryAfter !== null) return rateLimitMessage(retryAfter)
     if (err instanceof NetworkError) return 'No connection. Check the internet and try again.'
     if (err instanceof GraphQLError) return err.message
     if (err instanceof Error) return err.message

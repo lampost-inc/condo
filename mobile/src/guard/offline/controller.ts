@@ -7,6 +7,8 @@
 // offline, any success flips it back, and a heartbeat (the snapshot refresh) keeps
 // probing while offline.
 
+import { retryAfterSecOf } from '../../core/gql/client'
+
 import { SnapshotStore } from './snapshotStore'
 import { isRetryable, newClientRequestId, SyncQueue } from './syncQueue'
 import { checkRegularVisitorOffline, emptyUsage, isSnapshotStale, verifyPassOffline } from './verifier'
@@ -137,6 +139,12 @@ export class GuardOffline {
             this.setOnline(true)
             return { ok: true, value }
         } catch (err) {
+            // A rate-limit refusal means the server is up and said "not now". Don't fall
+            // back to local checks (that would side-step the limit); let the screen show it.
+            if (retryAfterSecOf(err) !== null) {
+                this.setOnline(true)
+                throw err
+            }
             if (isRetryable(err)) {
                 this.setOnline(false)
                 return { ok: false, err }
@@ -165,7 +173,8 @@ export class GuardOffline {
     async sync (force = false): Promise<number> {
         const result = await this.queue.flush(async (action) => this.replay(action), { force })
         if (result.sent > 0) this.setOnline(true)
-        if (result.stoppedByNetwork && result.sent === 0 && this.queue.pendingCount > 0) this.setOnline(false)
+        if (result.rateLimited) this.setOnline(true)
+        else if (result.stoppedByNetwork && result.sent === 0 && this.queue.pendingCount > 0) this.setOnline(false)
         if (result.remaining === 0 && result.sent > 0) await this.refreshSnapshot()
         return result.sent
     }

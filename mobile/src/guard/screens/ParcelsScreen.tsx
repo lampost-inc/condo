@@ -8,7 +8,7 @@ import { OfflineBanner } from '../components/OfflineBanner'
 import { PhotoField } from '../components/PhotoField'
 import { Big, BigButton, Body, Card, Field, Muted, Screen } from '../components/ui'
 import { useGuard } from '../context'
-import { gs } from '../strings'
+import { gs, guardErrorText } from '../strings'
 
 import type { UploadFile } from '../api'
 import type { GuardScreenProps } from '../navigation'
@@ -24,6 +24,8 @@ export function ParcelsScreen ({ navigation, route }: GuardScreenProps<'Parcels'
     const [photo, setPhoto] = useState<UploadFile | null>(null)
     const [busy, setBusy] = useState(false)
     const [message, setMessage] = useState<{ tone: 'success' | 'warning' | 'danger', text: string } | null>(null)
+
+    const [handing, setHanding] = useState<{ id: string, otp: string } | null>(null)
 
     const load = useCallback(() => { api.deliveriesAtGate(gateId).then(setList).catch(() => undefined) }, [api, gateId])
     useEffect(load, [load])
@@ -46,7 +48,24 @@ export function ParcelsScreen ({ navigation, route }: GuardScreenProps<'Parcels'
             setCourier(''); setNote(''); setPhoto(null)
             load()
         } catch (e) {
-            setMessage({ tone: 'danger', text: gs('common.error', terms, { message: e instanceof Error ? e.message : String(e) }) })
+            setMessage({ tone: 'danger', text: guardErrorText(e, terms) })
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    const handOver = async () => {
+        if (!handing || handing.otp.trim().length === 0) return
+        setBusy(true)
+        setMessage(null)
+        try {
+            await api.collectDelivery(handing.id, handing.otp.trim())
+            setHanding(null)
+            setMessage({ tone: 'success', text: gs('parcel.handedOver', terms) })
+            load()
+        } catch (e) {
+            // Wrong codes and the 5-try limit come back from the server (contract 2.1).
+            setMessage({ tone: 'danger', text: guardErrorText(e, terms) })
         } finally {
             setBusy(false)
         }
@@ -77,6 +96,18 @@ export function ParcelsScreen ({ navigation, route }: GuardScreenProps<'Parcels'
                     {d.photo?.publicUrl ? <Image source={{ uri: d.photo.publicUrl }} style={{ width: 72, height: 72, borderRadius: 8 }} /> : null}
                     <Body style={{ fontWeight: '800' }}>{`${terms.hostLocation} ${d.hostLocation.name ?? ''}`}</Body>
                     <Muted>{[d.courier, formatTime(d.receivedAt)].filter(Boolean).join(' · ')}</Muted>
+                    {handing?.id === d.id ? (
+                        <>
+                            <Field testID={`guard.parcel.otp.${d.id}`} label={gs('parcel.otp', terms)} value={handing.otp}
+                                keyboardType='number-pad' maxLength={8} autoFocus
+                                onChangeText={otp => setHanding({ id: d.id, otp: otp.replace(/\D/g, '') })} />
+                            <BigButton testID={`guard.parcel.confirm.${d.id}`} label={gs('parcel.confirm', terms)} busy={busy}
+                                disabled={handing.otp.length === 0} onPress={() => { void handOver() }} />
+                        </>
+                    ) : (
+                        <BigButton testID={`guard.parcel.handOver.${d.id}`} tone='secondary' label={gs('parcel.handOver', terms)}
+                            onPress={() => { setMessage(null); setHanding({ id: d.id, otp: '' }) }} />
+                    )}
                 </Card>
             ))}
         </Screen>

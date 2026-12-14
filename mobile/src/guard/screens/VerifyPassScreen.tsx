@@ -5,7 +5,7 @@ import { OfflineBanner } from '../components/OfflineBanner'
 import { QrScanner } from '../components/QrScanner'
 import { Big, BigButton, Body, Card, Muted, Screen } from '../components/ui'
 import { useGuard } from '../context'
-import { gs, rejectText } from '../strings'
+import { gs, guardErrorText, rejectText } from '../strings'
 
 import { CodeEntry } from './CodeScreen'
 
@@ -28,7 +28,7 @@ export function VerifyPassScreen ({ navigation }: GuardScreenProps<'VerifyPass'>
         try {
             setResult(await offline.verifyPass(input))
         } catch (e) {
-            setError(gs('common.error', terms, { message: e instanceof Error ? e.message : String(e) }))
+            setError(guardErrorText(e, terms))
         } finally {
             setBusy(false)
         }
