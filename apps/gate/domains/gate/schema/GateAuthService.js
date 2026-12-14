@@ -9,7 +9,7 @@ const { DV_SENDER, ROLE, SOCIETY_SITE_TYPE } = require('@gate/domains/gate/const
 const condo = require('@gate/domains/gate/utils/condo')
 const { verifyPin } = require('@gate/domains/gate/utils/codes')
 const {
-    gateError, forbidden, notFound, invalid, getLive, loadGateWithSite, utils, ERROR_TYPES,
+    gateError, forbidden, unauthenticated, notFound, invalid, getLive, loadGateWithSite, utils, ERROR_TYPES,
 } = require('@gate/domains/gate/utils/serverSchema/gate')
 const { getUserScope } = require('@gate/domains/gate/utils/serverSchema/scope')
 const { issueGateToken } = require('@gate/domains/gate/utils/serverSchema/tokens')
@@ -245,7 +245,7 @@ const GateAuthService = new GQLCustomSchema('GateAuthService', {
             doc: { summary: 'Registers (or moves) a push token for the signed-in user' },
             resolver: async (parent, { data }, context) => {
                 const user = context.authedItem
-                if (!user) throw forbidden(context, PUSH_OP, 'Sign in first')
+                if (!user) throw unauthenticated(context, PUSH_OP)
                 const { token, platform, app } = data
                 if (!token) throw invalid(context, PUSH_OP, 'token is required', ['data', 'token'])
                 // a token belongs to one user: a shared phone re-registers when the user changes

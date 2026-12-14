@@ -95,7 +95,7 @@ const PassService = new GQLCustomSchema('PassService', {
             resolver: async (parent, { data }, context) => {
                 const pass = await getLive('Pass', data.passId)
                 if (!pass) throw notFound(context, REVOKE_OP, 'Pass', ['data', 'passId'])
-                await requireHostAt(context, pass.hostLocation, REVOKE_OP)
+                await requireHostAt(context, pass.hostLocation, REVOKE_OP, { hidden: { what: 'Pass', variable: ['data', 'passId'] } })
                 if (!pass.isRevoked) await utils().Pass.update(context, pass.id, { ...DV_SENDER, isRevoked: true })
                 return await getById('Pass', pass.id)
             },

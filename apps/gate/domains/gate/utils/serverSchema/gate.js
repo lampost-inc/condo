@@ -10,7 +10,7 @@ const timezone = require('dayjs/plugin/timezone')
 const utc = require('dayjs/plugin/utc')
 const uniq = require('lodash/uniq')
 
-const { GQLError, GQLErrorCode: { BAD_USER_INPUT, FORBIDDEN, NOT_FOUND } } = require('@open-condo/keystone/errors')
+const { GQLError, GQLErrorCode: { BAD_USER_INPUT, FORBIDDEN, NOT_FOUND, UNAUTHENTICATED } } = require('@open-condo/keystone/errors')
 const { getKVClient } = require('@open-condo/keystone/kv')
 const { find, getById } = require('@open-condo/keystone/schema')
 
@@ -61,6 +61,11 @@ function forbidden (context, op, message = 'Not allowed') {
     return gateError(context, { ...op, type: ERROR_TYPES.NOT_ALLOWED, code: FORBIDDEN, message })
 }
 
+/** No signed-in user: contract 2.0 answers UNAUTHENTICATED (no gate type), like Keystone's own lists. */
+function unauthenticated (context, op) {
+    return new GQLError({ ...(op.mutation ? { mutation: op.mutation } : { query: op.query }), code: UNAUTHENTICATED, message: 'Sign in first' }, context)
+}
+
 function invalid (context, op, message, variable) {
     return gateError(context, { ...op, type: ERROR_TYPES.INVALID_INPUT, message, variable })
 }
@@ -86,7 +91,7 @@ async function loadGateWithSite (gateId) {
  */
 async function requireGateOperator (context, gateId, op) {
     const user = context.authedItem
-    if (!user) throw forbidden(context, op, 'Sign in first')
+    if (!user) throw unauthenticated(context, op)
     const { gate, site } = await loadGateWithSite(gateId)
     if (!gate || !site) throw notFound(context, op, 'Gate', ['data', 'gateId'])
     const scope = await getUserScope(user, context)
@@ -102,12 +107,26 @@ async function requireGateOperator (context, gateId, op) {
     return { gate, site, scope, device }
 }
 
+/** Staff (guards, site admins) of the location's site see its records; hosts only their own locations. */
+async function canSeeLocation (context, user, hostLocationId) {
+    const location = await getById('HostLocation', hostLocationId)
+    if (!location) return false
+    const scope = await getUserScope(user, context)
+    return scope.isAdmin || scope.adminSiteIds.includes(location.site) || scope.guardSiteIds.includes(location.site) ||
+        scope.hostLocationIds.includes(hostLocationId)
+}
+
 /** The caller's Host row for a location (hosts act only for their own flats/departments). */
-async function requireHostAt (context, hostLocationId, op) {
+async function requireHostAt (context, hostLocationId, op, { hidden } = {}) {
     const user = context.authedItem
-    if (!user) throw forbidden(context, op, 'Sign in first')
+    if (!user) throw unauthenticated(context, op)
     const hosts = await find('Host', { user: { id: user.id }, hostLocation: { id: hostLocationId }, deletedAt: null })
-    if (!hosts.length) throw forbidden(context, op, 'This is not your flat or department')
+    if (!hosts.length) {
+        // `hidden`: the caller asked about a record of that location (a visit), which they can't see:
+        // answer as if it didn't exist. Otherwise they named the location themselves: refuse.
+        if (hidden && !(await canSeeLocation(context, user, hostLocationId))) throw notFound(context, op, hidden.what, hidden.variable)
+        throw forbidden(context, op, 'This is not your flat or department')
+    }
     return hosts[0]
 }
 
@@ -288,6 +307,7 @@ module.exports = {
     gateError,
     notFound,
     forbidden,
+    unauthenticated,
     invalid,
     getLive,
     loadGateWithSite,

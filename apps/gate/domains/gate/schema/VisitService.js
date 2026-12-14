@@ -8,7 +8,7 @@ const {
 } = require('@gate/domains/gate/constants')
 const integrations = require('@gate/domains/gate/utils/integrations')
 const {
-    gateError, notFound, forbidden, invalid, getLive, loadGateWithSite, requireGateOperator, requireHostAt,
+    gateError, notFound, forbidden, unauthenticated, invalid, getLive, loadGateWithSite, requireGateOperator, requireHostAt,
     createEntry, firstLevelHosts, askHosts, publishVisit, withVisitLock, utils, ERROR_TYPES,
 } = require('@gate/domains/gate/utils/serverSchema/gate')
 const { getUserScope } = require('@gate/domains/gate/utils/serverSchema/scope')
@@ -35,7 +35,7 @@ const VisitService = new GQLCustomSchema('VisitService', {
             doc: { summary: 'Hosts of a location, in escalation order. Guards get phones only once a visit there escalated past level 1 or ended no_response in the last 30 minutes' },
             resolver: async (parent, { hostLocationId }, context) => {
                 const user = context.authedItem
-                if (!user) throw forbidden(context, HOSTS_OP, 'Sign in first')
+                if (!user) throw unauthenticated(context, HOSTS_OP)
                 const location = await getLive('HostLocation', hostLocationId)
                 if (!location) throw notFound(context, HOSTS_OP, 'HostLocation', ['hostLocationId'])
                 const scope = await getUserScope(user, context)
@@ -117,7 +117,7 @@ const VisitService = new GQLCustomSchema('VisitService', {
                 if (!Object.values(VISIT_DECISION).includes(decision)) throw invalid(context, DECIDE_OP, 'Unknown decision', ['data', 'decision'])
                 const visit = await getLive('Visit', visitId)
                 if (!visit) throw notFound(context, DECIDE_OP, 'Visit', ['data', 'visitId'])
-                const host = await requireHostAt(context, visit.hostLocation, DECIDE_OP)
+                const host = await requireHostAt(context, visit.hostLocation, DECIDE_OP, { hidden: { what: 'Visit', variable: ['data', 'visitId'] } })
 
                 const alreadyDecided = (current) => gateError(context, {
                     ...DECIDE_OP,

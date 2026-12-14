@@ -33,8 +33,13 @@ describe('DeliveryService', () => {
 
         const push = pushSpy.mock.calls.map(c => c[0]).find(p => p.kind === 'delivery_received')
         expect(push.userIds).toEqual(expect.arrayContaining([f.hostA1.user.id, f.hostA2.user.id]))
-        const publish = publishSpy.mock.calls.map(c => c[1]).find(e => e.type === 'delivery.updated')
-        expect(publish.data.collectionOtp).toBeUndefined()
+        const published = publishSpy.mock.calls.map(c => c[1]).filter(e => e.type === 'delivery.updated')
+        const forStaff = published.find(e => e.audience.includes('staff'))
+        const forHosts = published.find(e => e.audience.includes('host'))
+        expect(forStaff.audience).toEqual(['staff'])
+        expect(forStaff.data.collectionOtp).toBeUndefined()
+        expect(forHosts.audience).toEqual(['host'])
+        expect(forHosts.data.collectionOtp).toMatch(/^\d{6}$/)
 
         const [forHost] = await Delivery.getAll(f.hostA1, { id: delivery.id })
         expect(forHost.collectionOtp).toMatch(/^\d{6}$/)
@@ -66,6 +71,6 @@ describe('DeliveryService', () => {
     test('hosts cannot log deliveries; other flats cannot collect', async () => {
         await expectGateError(async () => await logDeliveryByTestClient(f.hostA1, f.gate, f.flatA), { code: 'FORBIDDEN' })
         const [delivery] = await logDeliveryByTestClient(f.guard, f.gate, f.flatA)
-        await expectGateError(async () => await collectDeliveryByTestClient(f.hostB, delivery, '123456'), { code: 'FORBIDDEN' })
+        await expectGateError(async () => await collectDeliveryByTestClient(f.hostB, delivery, '123456'), { code: 'NOT_FOUND' })
     })
 })

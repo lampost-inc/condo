@@ -110,7 +110,7 @@ describe('VisitService', () => {
             const [visit] = await createVisitRequestByTestClient(f.guard, f.gate, f.flatA)
             await expectGateError(
                 async () => await decideVisitRequestByTestClient(f.hostB, visit, 'approve'),
-                { code: 'FORBIDDEN', type: 'GATE_NOT_ALLOWED' })
+                { code: 'NOT_FOUND', type: 'GATE_NOT_FOUND' }) // hidden from them, so answered as missing
             expect(await Visit.getAll(f.hostB, { id: visit.id })).toHaveLength(0)
             expect(await Visit.getAll(f.hostA1, { id: visit.id })).toHaveLength(1)
         })

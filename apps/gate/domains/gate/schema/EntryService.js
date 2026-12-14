@@ -6,7 +6,7 @@ const { GQLCustomSchema, find, getById } = require('@open-condo/keystone/schema'
 const { OFFLINE_SNAPSHOT_TTL_HOURS } = require('@gate/domains/gate/constants')
 const { siteHash } = require('@gate/domains/gate/utils/codes')
 const {
-    gateError, notFound, forbidden, getLive, requireGateOperator, closeEntry, utils, ERROR_TYPES,
+    gateError, notFound, forbidden, unauthenticated, getLive, requireGateOperator, closeEntry, utils, ERROR_TYPES,
 } = require('@gate/domains/gate/utils/serverSchema/gate')
 const { getUserScope } = require('@gate/domains/gate/utils/serverSchema/scope')
 
@@ -28,7 +28,7 @@ const EntryService = new GQLCustomSchema('EntryService', {
             doc: { summary: 'Open entries (no exit yet) at the gate\'s site, newest first' },
             resolver: async (parent, { gateId }, context) => {
                 const user = context.authedItem
-                if (!user) throw forbidden(context, INSIDE_OP, 'Sign in first')
+                if (!user) throw unauthenticated(context, INSIDE_OP)
                 const gate = await getLive('Gate', gateId)
                 if (!gate) throw notFound(context, INSIDE_OP, 'Gate', ['gateId'])
                 const scope = await getUserScope(user, context)

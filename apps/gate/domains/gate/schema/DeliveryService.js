@@ -9,7 +9,7 @@ const { DELIVERY_STATUS, ENTRY_KIND, EVENT_TYPE, PUSH_KIND, DV_SENDER, VISIT_STA
 const integrations = require('@gate/domains/gate/utils/integrations')
 const { generateOtp } = require('@gate/domains/gate/utils/codes')
 const {
-    gateError, notFound, forbidden, invalid, getLive, requireGateOperator, deliveryEventData, utils, ERROR_TYPES,
+    gateError, notFound, forbidden, unauthenticated, invalid, getLive, requireGateOperator, deliveryEventData, utils, ERROR_TYPES,
 } = require('@gate/domains/gate/utils/serverSchema/gate')
 const { getUserScope } = require('@gate/domains/gate/utils/serverSchema/scope')
 const { pushText } = require('@gate/domains/gate/utils/terms')
@@ -18,11 +18,18 @@ const LOG_OP = { mutation: 'logDelivery' }
 const COLLECT_OP = { mutation: 'collectDelivery' }
 
 async function publishDelivery (site, delivery) {
-    // guards get the event without the collection code (contract: events.md)
+    // contracts/events.md: staff get the event without the collection code, the location's hosts with it
     await integrations.publishSiteEvent(site.id, {
         type: EVENT_TYPE.DELIVERY_UPDATED,
         data: await deliveryEventData(delivery, { forGuards: true }),
         hostLocationIds: [delivery.hostLocation],
+        audience: ['staff'],
+    })
+    await integrations.publishSiteEvent(site.id, {
+        type: EVENT_TYPE.DELIVERY_UPDATED,
+        data: await deliveryEventData(delivery, { forGuards: false }),
+        hostLocationIds: [delivery.hostLocation],
+        audience: ['host'],
     })
 }
 
@@ -86,7 +93,7 @@ const DeliveryService = new GQLCustomSchema('DeliveryService', {
             doc: { summary: 'Hand over a parcel. The guard types the code the host shows; a host can also confirm with it' },
             resolver: async (parent, { data }, context) => {
                 const user = context.authedItem
-                if (!user) throw forbidden(context, COLLECT_OP, 'Sign in first')
+                if (!user) throw unauthenticated(context, COLLECT_OP)
                 const delivery = await getLive('Delivery', data.deliveryId)
                 if (!delivery) throw notFound(context, COLLECT_OP, 'Delivery', ['data', 'deliveryId'])
                 const gateRow = await getById('Gate', delivery.gate)
@@ -94,7 +101,8 @@ const DeliveryService = new GQLCustomSchema('DeliveryService', {
                 const scope = await getUserScope(user, context)
                 const allowed = scope.isAdmin || scope.adminSiteIds.includes(site.id) || scope.guardSiteIds.includes(site.id) ||
                     scope.hostLocationIds.includes(delivery.hostLocation)
-                if (!allowed) throw forbidden(context, COLLECT_OP)
+                // a parcel the caller can't see is answered like a missing one, so its existence isn't confirmed
+                if (!allowed) throw notFound(context, COLLECT_OP, 'Delivery', ['data', 'deliveryId'])
                 if (delivery.status !== DELIVERY_STATUS.AT_GATE) {
                     throw gateError(context, { ...COLLECT_OP, type: ERROR_TYPES.ALREADY_CLOSED, message: `This delivery is already ${delivery.status}` })
                 }

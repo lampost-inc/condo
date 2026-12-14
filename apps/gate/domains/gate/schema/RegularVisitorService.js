@@ -12,7 +12,7 @@ const { GQLCustomSchema, find, getById } = require('@open-condo/keystone/schema'
 const { CHECK_IN_REASON, ENTRY_KIND, EVENT_TYPE, PUSH_KIND, DV_SENDER } = require('@gate/domains/gate/constants')
 const integrations = require('@gate/domains/gate/utils/integrations')
 const {
-    notFound, forbidden, invalid, getLive, requireGateOperator, createEntry, closeEntry, utils, localClock,
+    notFound, forbidden, unauthenticated, invalid, getLive, requireGateOperator, createEntry, closeEntry, utils, localClock,
 } = require('@gate/domains/gate/utils/serverSchema/gate')
 const { getUserScope } = require('@gate/domains/gate/utils/serverSchema/scope')
 const { pushText } = require('@gate/domains/gate/utils/terms')
@@ -58,7 +58,7 @@ const RegularVisitorService = new GQLCustomSchema('RegularVisitorService', {
             doc: { summary: 'Days present in a month (YYYY-MM) for a regular visitor, in the site timezone' },
             resolver: async (parent, { regularVisitorId, month }, context) => {
                 const user = context.authedItem
-                if (!user) throw forbidden(context, MONTH_OP, 'Sign in first')
+                if (!user) throw unauthenticated(context, MONTH_OP)
                 if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) throw invalid(context, MONTH_OP, 'month must be YYYY-MM', ['month'])
                 const rv = await getLive('RegularVisitor', regularVisitorId)
                 if (!rv) throw notFound(context, MONTH_OP, 'RegularVisitor', ['regularVisitorId'])
