@@ -201,3 +201,8 @@ export async function escalate (server, reader, visitId, timeoutMs = 20000) {
     }
     throw new Error(`visit ${visitId} did not escalate within ${timeoutMs} ms`)
 }
+
+/** The id the server itself uses for a seed id (the real UUID on the real service). */
+export function realId (url, id) {
+    return urlIds.get(url)?.toReal[id] ?? id
+}
