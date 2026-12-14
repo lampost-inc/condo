@@ -213,8 +213,21 @@ export function realId (url, id) {
     return urlIds.get(url)?.toReal[id] ?? id
 }
 
-/** A site admin (contract 2.1 pilot metrics). The mock accepts the Condo token demo-admin. */
+/**
+ * A site admin (contract 2.1 pilot metrics). The mock accepts the Condo token demo-admin. The real
+ * service has no development sign-in for admins: give it a staff user that may read the society's
+ * metrics (a platform admin made with `apps/gate/bin/create-user.js`, or a SiteAdmin) through
+ * GATE_ADMIN_EMAIL and GATE_ADMIN_PASSWORD; it signs in with authenticateUserWithPassword.
+ */
 export async function admin (url) {
+    if (process.env.GATE_ADMIN_EMAIL && urlIds.has(url)) {
+        const data = await client(url)('mutation ($e: String, $p: String) { authenticateUserWithPassword(email: $e, password: $p) { token } }', {
+            e: process.env.GATE_ADMIN_EMAIL, p: process.env.GATE_ADMIN_PASSWORD,
+        })
+        const { token } = data.authenticateUserWithPassword
+        // the society seed's site, by its readable id (translated to the real one on the way out)
+        return { token, me: { role: 'site_admin', site: { id: 'site-society' } }, gql: client(url, token) }
+    }
     const data = await client(url)(`mutation {
         authenticateWithCondoToken(data: { condoToken: "demo-admin" }) { token me { role site { id } } }
     }`)
