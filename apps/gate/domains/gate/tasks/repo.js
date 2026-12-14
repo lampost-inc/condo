@@ -21,7 +21,6 @@ function context () {
 const VISIT_FIELDS = 'id status escalationLevel nextEscalationAt visitorName visitorPhone purpose note decidedAt createdAt updatedAt ' +
     'gate { id name site { id siteType maxEscalationLevel approvalTimeoutSec timezone } } hostLocation { id name }'
 const HOST_FIELDS = 'id user { id } escalationOrder receivesApprovals isLocationHead'
-const SITE_FIELDS = 'id name siteType timezone visitorDataRetentionDays maxEscalationLevel approvalTimeoutSec'
 
 function flattenVisit (visit) {
     return { ...visit, gate: visit.gate && visit.gate.id }
@@ -58,9 +57,12 @@ const repo = {
         return flattenVisit(updated)
     },
 
+    /** Every live site (the generated getAll returns only its first page, so read through the adapter). */
     async listSites () {
-        const { Site } = schema()
-        return await Site.getAll(context(), { deletedAt: null }, SITE_FIELDS)
+        const { find } = require('@open-condo/keystone/schema')
+        const sites = await find('Site', { deletedAt: null })
+        return sites.map(({ id, name, siteType, timezone, visitorDataRetentionDays, maxEscalationLevel, approvalTimeoutSec }) => (
+            { id, name, siteType, timezone, visitorDataRetentionDays, maxEscalationLevel, approvalTimeoutSec }))
     },
 
     async softDeletePassesEndedBefore (siteId, before) {
@@ -167,9 +169,13 @@ repo.purgeVisitorDataBefore = async function purgeVisitorDataBefore (siteId, bef
 repo.expireHouseholdInvitesBefore = async function expireHouseholdInvitesBefore (now) {
     const { HouseholdInvite } = schema()
     const ctx = context()
-    const stale = await HouseholdInvite.getAll(ctx, { status: 'pending', expiresAt_lt: now.toISOString(), deletedAt: null }, 'id', { first: 500 })
-    for (const invite of stale) await HouseholdInvite.update(ctx, invite.id, { ...DV_SENDER, status: 'expired' })
-    return stale.length
+    let expired = 0
+    for (;;) {
+        const stale = await HouseholdInvite.getAll(ctx, { status: 'pending', expiresAt_lt: now.toISOString(), deletedAt: null }, 'id', { first: 100 })
+        if (!stale.length) return expired
+        for (const invite of stale) await HouseholdInvite.update(ctx, invite.id, { ...DV_SENDER, status: 'expired' })
+        expired += stale.length
+    }
 }
 
 module.exports = repo
