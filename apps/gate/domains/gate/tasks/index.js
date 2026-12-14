@@ -2,7 +2,7 @@
  * Gate background tasks (Bull, through Condo's task helpers).
  *
  *   escalateVisitTask.applyAsync([visitId], undefined, { delay: ms })   one escalation step
- *   expirePassesTask      cron 03:15 UTC daily   pass retention clean-up
+ *   expirePassesTask      cron 03:15 UTC daily   retention: old passes, visitor personal data, stale invites
  *   dailyAttendanceSummaryTask  cron hourly :05  20:00 site-time summary to hosts
  *
  * Register in apps/gate/index.js:  const tasks = () => [require('@gate/domains/gate/tasks')]
@@ -12,7 +12,7 @@ const { createCronTask, createTask } = require('@open-condo/keystone/tasks')
 const integrations = require('@gate/domains/gate/utils/integrations')
 
 const { runEscalation } = require('./escalation')
-const { dailyAttendanceSummary, expirePasses } = require('./housekeeping')
+const { dailyAttendanceSummary, expirePasses, purgeVisitorData, expireHouseholdInvites } = require('./housekeeping')
 const repo = require('./repo')
 
 function termsFor (siteType) {
@@ -28,8 +28,12 @@ async function escalateVisit (visitId) {
     })
 }
 
+/** Daily retention: old passes, visitor personal data past the site's window, stale household invites. */
 async function expireGatePasses () {
-    return await expirePasses({ repo })
+    const passes = await expirePasses({ repo })
+    const personalData = await purgeVisitorData({ repo })
+    const invites = await expireHouseholdInvites({ repo })
+    return { passes, personalData, invites }
 }
 
 async function sendDailyAttendanceSummary () {

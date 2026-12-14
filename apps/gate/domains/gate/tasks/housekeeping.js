@@ -29,6 +29,31 @@ async function expirePasses ({ repo, now = () => new Date() }) {
     return { sites: sites.length, deleted }
 }
 
+/**
+ * Retention of visitor personal data (contract 2.1 section 4). For each site, records closed
+ * longer ago than visitorDataRetentionDays lose: visitor photos and phones (Visit), parcel photos
+ * (Delivery), the person's name on visitor/pass/parcel entries (EntryLog -> "Visitor"), and the
+ * visitor phone on passes. Counts stay, so pilot metrics still add up. Regular visitors and hosts
+ * are registrations and are removed by admins, not here. History rows are purged too.
+ * @param {{ listSites(), purgeVisitorDataBefore(siteId, before: Date): Promise<object> }} repo
+ */
+async function purgeVisitorData ({ repo, now = () => new Date() }) {
+    const sites = await repo.listSites()
+    const totals = { sites: sites.length, visits: 0, deliveries: 0, entries: 0, passes: 0, files: 0 }
+    for (const site of sites) {
+        const days = Math.max(1, Number(site.visitorDataRetentionDays) || 90)
+        const before = new Date(now().getTime() - days * 24 * 60 * 60 * 1000)
+        const purged = await repo.purgeVisitorDataBefore(site.id, before)
+        for (const key of ['visits', 'deliveries', 'entries', 'passes', 'files']) totals[key] += purged[key] || 0
+    }
+    return totals
+}
+
+/** Pending household invites past expiresAt become "expired". */
+async function expireHouseholdInvites ({ repo, now = () => new Date() }) {
+    return { expired: await repo.expireHouseholdInvitesBefore(now()) }
+}
+
 function localDayWindow (tz, at) {
     const local = dayjs(at).tz(tz || 'UTC')
     const start = local.startOf('day')
@@ -100,6 +125,8 @@ async function dailyAttendanceSummary ({ repo, sendPush, termsFor = () => ({ reg
 
 module.exports = {
     expirePasses,
+    purgeVisitorData,
+    expireHouseholdInvites,
     dailyAttendanceSummary,
     localDayWindow,
     SUMMARY_LOCAL_HOUR,

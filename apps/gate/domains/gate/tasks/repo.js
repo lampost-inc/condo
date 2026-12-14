@@ -2,7 +2,11 @@
  * Data access for the gate tasks, through the generated server utils (sudo context).
  * Kept in one module so model changes only touch this file. Owner: W2, adjustable by W1.
  */
+const { getDatabaseAdapter } = require('@open-condo/keystone/databaseAdapters/utils')
+const { getLogger } = require('@open-condo/keystone/logging')
 const { getSchemaCtx } = require('@open-condo/keystone/schema')
+
+const logger = getLogger()
 
 const DV_SENDER = { dv: 1, sender: { dv: 1, fingerprint: 'gate-tasks' } }
 
@@ -89,6 +93,83 @@ const repo = {
         const rows = await Host.getAll(context(), { hostLocation: { id_in: hostLocationIds }, deletedAt: null }, 'id user { id } hostLocation { id }')
         return rows.map(h => ({ user: h.user && h.user.id, hostLocation: h.hostLocation && h.hostLocation.id }))
     },
+}
+
+/* ------------------------------------------------------------------ retention (knex: main and history tables) */
+
+function knex () {
+    return getDatabaseAdapter(context()).knex
+}
+
+const ANONYMOUS_PERSON = 'Visitor'
+const PURGED_ENTRY_KINDS = ['visit', 'pass', 'delivery']
+
+/** Sets `patch` on the rows and on their history records, in one transaction. */
+async function patchWithHistory (trx, table, ids, patch) {
+    if (!ids.length) return 0
+    await trx(table).whereIn('id', ids).update(patch)
+    await trx(`${table}HistoryRecord`).whereIn('history_id', ids).update(patch)
+    return ids.length
+}
+
+async function deleteFiles (files) {
+    if (!files.length) return 0
+    const { photoFileAdapter } = require('@gate/domains/gate/utils/files')
+    let deleted = 0
+    for (const file of files) {
+        try {
+            if (typeof photoFileAdapter.delete === 'function') {
+                await photoFileAdapter.delete(file)
+                deleted++
+            }
+        } catch (err) {
+            logger.warn({ msg: 'retention: could not delete a photo file', err, data: { filename: file && file.filename } })
+        }
+    }
+    return deleted
+}
+
+repo.purgeVisitorDataBefore = async function purgeVisitorDataBefore (siteId, before) {
+    const db = knex()
+    const cutoff = before.toISOString()
+    const files = []
+    const result = await db.transaction(async (trx) => {
+        // visitor requests closed before the cutoff (deleted rows too: they still hold the data)
+        const visits = await trx('Visit as v').join('Gate as g', 'g.id', 'v.gate')
+            .where('g.site', siteId).whereNot('v.status', 'pending').where('v.createdAt', '<', cutoff)
+            .where(q => q.whereNotNull('v.visitorPhone').orWhereNotNull('v.photo'))
+            .select('v.id', 'v.photo')
+        visits.forEach(v => v.photo && files.push(v.photo))
+
+        const deliveries = await trx('Delivery as d').join('Gate as g', 'g.id', 'd.gate')
+            .where('g.site', siteId).whereNot('d.status', 'at_gate').where('d.receivedAt', '<', cutoff).whereNotNull('d.photo')
+            .select('d.id', 'd.photo')
+        deliveries.forEach(d => d.photo && files.push(d.photo))
+
+        const entries = await trx('EntryLog').where('site', siteId).whereIn('kind', PURGED_ENTRY_KINDS)
+            .where('inAt', '<', cutoff).whereNot('personName', ANONYMOUS_PERSON).select('id')
+
+        const passes = await trx('Pass as p').join('HostLocation as l', 'l.id', 'p.hostLocation')
+            .where('l.site', siteId).where('p.validTo', '<', cutoff).whereNotNull('p.visitorPhone').select('p.id')
+
+        return {
+            visits: await patchWithHistory(trx, 'Visit', visits.map(v => v.id), { visitorPhone: null, photo: null }),
+            deliveries: await patchWithHistory(trx, 'Delivery', deliveries.map(d => d.id), { photo: null }),
+            entries: await patchWithHistory(trx, 'EntryLog', entries.map(e => e.id), { personName: ANONYMOUS_PERSON }),
+            passes: await patchWithHistory(trx, 'Pass', passes.map(p => p.id), { visitorPhone: null }),
+        }
+    })
+    // files go only after the rows stopped pointing at them
+    result.files = await deleteFiles(files)
+    return result
+}
+
+repo.expireHouseholdInvitesBefore = async function expireHouseholdInvitesBefore (now) {
+    const { HouseholdInvite } = schema()
+    const ctx = context()
+    const stale = await HouseholdInvite.getAll(ctx, { status: 'pending', expiresAt_lt: now.toISOString(), deletedAt: null }, 'id', { first: 500 })
+    for (const invite of stale) await HouseholdInvite.update(ctx, invite.id, { ...DV_SENDER, status: 'expired' })
+    return stale.length
 }
 
 module.exports = repo
