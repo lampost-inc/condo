@@ -12,6 +12,7 @@ import { GateApi } from '../../core/gql/operations'
 import { guardApiFrom } from '../api'
 import { GuardOffline } from '../offline/controller'
 import { checkRegularVisitorOffline } from '../offline/verifier'
+import { sid } from '../../testing/seedIds'
 
 const URL = process.env.GATE_MOCK_URL || 'http://localhost:4100/admin/api'
 
@@ -56,19 +57,19 @@ describe('guard flows against the mock server', () => {
         up = await reachable()
         if (!up && process.env.GATE_MOCK_REQUIRED) throw new Error(`mock server not reachable at ${URL}`)
         if (!up) return
-        const auth = await gate.guardDutyLogin({ gateId: 'gate-main', deviceId: 'w5-test-device', pin: '1234', guardName: 'W5 test' })
+        const auth = await gate.guardDutyLogin({ gateId: sid('gate-main'), deviceId: 'w5-test-device', pin: '1234', guardName: 'W5 test' })
         token = auth.token
         expect(auth.me.role).toBe('guard')
-        expect(auth.me.guardDevice?.gate.id).toBe('gate-main')
+        expect(auth.me.guardDevice?.gate.id).toBe(sid('gate-main'))
     })
 
     it('downloads a snapshot, checks daily help in and out, verifies codes, creates a visit', async () => {
         if (!up) return
-        const g = new GuardOffline(api, 'gate-main', mem(), null, { durable: false })
+        const g = new GuardOffline(api, sid('gate-main'), mem(), null, { durable: false })
         await g.start()
         g.stop()
         const snap = g.getSnapshot()
-        expect(snap?.gate.id).toBe('gate-main')
+        expect(snap?.gate.id).toBe(sid('gate-main'))
         expect(snap?.regularVisitors.length).toBeGreaterThan(0)
 
         // The snapshot's hashes follow the contract rule, so a real code matches offline.
@@ -97,7 +98,7 @@ describe('guard flows against the mock server', () => {
         expect(created.queued).toBe(false)
         if (!created.queued) expect(created.value.status).toBe('pending')
 
-        const inside = await api.insideNow('gate-main')
+        const inside = await api.insideNow(sid('gate-main'))
         expect(Array.isArray(inside)).toBe(true)
     })
 })
