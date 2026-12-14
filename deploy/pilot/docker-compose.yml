@@ -2,11 +2,11 @@
 #
 #   cd deploy/pilot
 #   cp .env.example .env && ./bin/gen-secrets.sh >> .env   # then edit .env
-#   docker compose --profile localdb build
-#   docker compose --profile localdb up -d
+#   docker compose build
+#   docker compose up -d
 #
-# Using a managed PostgreSQL instead: leave out `--profile localdb`, create the three
-# databases yourself, and point CONDO_/GATE_/ADDRESS_DATABASE_URL at it.
+# .env sets COMPOSE_PROFILES=localdb, which runs PostgreSQL here. For a managed PostgreSQL,
+# remove that line, create the three databases yourself and set CONDO_/GATE_/ADDRESS_DATABASE_URL.
 #
 # Start order: postgres + redis -> create-dbs -> *-migrate (one-shot) -> apps -> caddy.
 # Every app service runs the same image (apps/gate/Dockerfile) with a different command.
