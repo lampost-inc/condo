@@ -264,8 +264,6 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-      # Gate photos are served by Caddy when FILE_FIELD_ADAPTER=local (see README, "Photos").
-      - gate-media:/srv/gate-media:ro
     depends_on:
       condo: { condition: service_started }
       gate: { condition: service_started }

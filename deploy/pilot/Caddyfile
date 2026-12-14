@@ -28,13 +28,9 @@
 {$GATE_HOST} {
 	import common
 
-	# Local file storage: gate photos live in the gate-media volume (MEDIA_ROOT), and the
-	# gate app does not serve them itself. URLs are <GATE_HOST>/media/<folder>/<random name>.
-	handle_path /media/* {
-		root * /srv/gate-media
-		file_server
-	}
-
+	# Photos are served by the gate app itself at /api/gate-files/<name>, which checks the
+	# requester may read the visit, parcel or daily-help record (403/404 otherwise).
+	# Never serve the gate-media volume directly: visitor photos are personal data.
 	handle {
 		# Long read timeout keeps idle guard-screen WebSockets open; the app pings them.
 		reverse_proxy gate:4040 {

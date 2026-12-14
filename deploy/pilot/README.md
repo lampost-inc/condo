@@ -175,13 +175,12 @@ Cron (as root, `sudo crontab -e`):
 
 ## Photos (privacy)
 
-With `FILE_FIELD_ADAPTER=local`, visitor, parcel and daily-help photos sit in the `gate-media`
-volume and Caddy serves them at `https://<GATE_HOST>/media/...`. File names are random, but
-**anyone with a URL can open it**, and the gate app itself does not serve or sign these URLs
-yet. That is acceptable for a short pilot; before a wider launch, switch to
-`FILE_FIELD_ADAPTER=aws` with a private bucket (Condo's adapter serves signed, permission-
-checked URLs) and add the file middleware to `apps/gate/index.js`. Retention
-(`Site.visitorDataRetentionDays`) still applies to local files.
+Visitor, parcel and daily-help photos are personal data. With `FILE_FIELD_ADAPTER=local` they
+sit in the `gate-media` volume, and only the gate app serves them, at
+`https://<GATE_HOST>/api/gate-files/<name>`: a signed-out request gets 403, and a signed-in
+user who can't read the visit, parcel or daily-help record gets 404. Caddy never serves the
+volume directly. For larger sites, `FILE_FIELD_ADAPTER=aws` with a private bucket works the
+same way. Retention (`Site.visitorDataRetentionDays`) deletes old photos either way.
 
 ## Managed PostgreSQL instead of the local one
 
