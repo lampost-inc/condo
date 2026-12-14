@@ -38,7 +38,7 @@ export const fail = (kind, message) => {
 }
 /** Contract 2.1 abuse limits: extensions.code TOO_MANY_REQUESTS with retryAfterSec. */
 export const tooMany = (retryAfterSec, message = 'Too many attempts') => {
-    const extensions = { code: 'TOO_MANY_REQUESTS' }
+    const extensions = { code: 'TOO_MANY_REQUESTS', type: 'GATE_TOO_MANY_REQUESTS' }
     if (retryAfterSec !== null && retryAfterSec !== undefined) extensions.retryAfterSec = Math.max(1, Math.ceil(retryAfterSec))
     throw new GraphQLError(message, { extensions })
 }

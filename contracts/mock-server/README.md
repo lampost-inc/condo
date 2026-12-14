@@ -47,8 +47,8 @@ Residents: `authenticateWithCondoToken(data: { condoToken: "demo-resident-<n>" }
 | `demo-resident-5` | Neha Joshi | B-201 |
 | `demo-resident-7` | Farah Khan | LV-101 at a second society, Lake View (`site-lakeview`, gate `gate-lake`) |
 | `demo-admin` | Site admin | sees the whole site; the only login that may read `pilotMetrics` |
-| `demo-resident-8` | Meera Iyer, +919825000008 | nowhere yet: signs in only once a household invite for her phone is waiting |
-| `demo-resident-9` | Dev Patel, +919825000009 | nowhere yet, like Meera |
+| `demo-resident-8` | Meera Iyer, +919900000008 | nowhere yet: signs in only once a household invite for her phone is waiting |
+| `demo-resident-9` | Dev Patel, +919900000009 | nowhere yet, like Meera |
 
 Flats: A-101 … A-402 and B-101 … B-402 (ids `hl-A-101` etc.). Site id `site-society`.
 

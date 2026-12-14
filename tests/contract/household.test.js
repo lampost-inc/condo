@@ -2,7 +2,7 @@
 // becomes a membership when someone signs in with the invited phone.
 //
 // Seed: A-101 has Asha (manager, order 1) and Rohan (order 2). demo-resident-8 (Meera,
-// +919825000008) and demo-resident-9 (Dev, +919825000009) belong nowhere yet.
+// +919900000008) and demo-resident-9 (Dev, +919900000009) belong nowhere yet.
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -56,8 +56,8 @@ describe('household members', () => {
     })
 
     it('creates a pending invite, normalises the phone and expires it in 7 days', async () => {
-        const inv = await invite(asha, { hostLocationId: 'hl-A-101', name: 'Meera Iyer', phone: '98250 00008', relation: 'family' })
-        expect(inv).toMatchObject({ status: 'pending', invitedPhone: '+919825000008', relation: 'family', invitedBy: { name: 'Asha Mehta' }, hostLocation: { name: 'A-101' } })
+        const inv = await invite(asha, { hostLocationId: 'hl-A-101', name: 'Meera Iyer', phone: '99000 00008', relation: 'family' })
+        expect(inv).toMatchObject({ status: 'pending', invitedPhone: '+919900000008', relation: 'family', invitedBy: { name: 'Asha Mehta' }, hostLocation: { name: 'A-101' } })
         const days = (new Date(inv.expiresAt) - Date.now()) / 86400000
         expect(days).toBeGreaterThan(6.9)
         expect(days).toBeLessThanOrEqual(7.01)
@@ -68,8 +68,8 @@ describe('household members', () => {
     })
 
     it('returns the same pending invite, with a fresh expiry, when the same phone is invited again', async () => {
-        const [first] = (await invitesOf(asha, 'hl-A-101')).filter(i => i.invitedPhone === '+919825000008' && i.status === 'pending')
-        const again = await invite(asha, { hostLocationId: 'hl-A-101', name: 'Meera', phone: '+91 98250-00008', relation: 'family' })
+        const [first] = (await invitesOf(asha, 'hl-A-101')).filter(i => i.invitedPhone === '+919900000008' && i.status === 'pending')
+        const again = await invite(asha, { hostLocationId: 'hl-A-101', name: 'Meera Iyer', phone: '+91 99000-00008', relation: 'family' })
         expect(again.id).toBe(first.id)
         expect(new Date(again.expiresAt).getTime()).toBeGreaterThanOrEqual(new Date(first.expiresAt).getTime())
     })
@@ -80,7 +80,7 @@ describe('household members', () => {
         expect(here).toBeTruthy()
         // added after the existing members
         expect(here.escalationOrder).toBeGreaterThan(2)
-        const [inv] = (await invitesOf(asha, 'hl-A-101')).filter(i => i.invitedPhone === '+919825000008')
+        const [inv] = (await invitesOf(asha, 'hl-A-101')).filter(i => i.invitedPhone === '+919900000008')
         expect(inv.status).toBe('accepted')
         expect(inv.acceptedAt).toBeTruthy()
         const list = await members(asha, 'hl-A-101')
@@ -92,7 +92,7 @@ describe('household members', () => {
     })
 
     it('a revoked invite gives nothing at sign-in, and can\'t be revoked twice', async () => {
-        const inv = await invite(asha, { hostLocationId: 'hl-B-102', name: 'Dev Patel', phone: '9825000009', relation: 'tenant' })
+        const inv = await invite(asha, { hostLocationId: 'hl-B-102', name: 'Dev Patel', phone: '9900000009', relation: 'tenant' })
         const { revokeHouseholdInvite } = await asha.gql('mutation ($i: ID!) { revokeHouseholdInvite(data: { inviteId: $i }) { id status } }', { i: inv.id })
         expect(revokeHouseholdInvite.status).toBe('revoked')
         await expectCode(signIn(9), 'GATE_WRONG_CREDENTIALS')
@@ -104,12 +104,12 @@ describe('household members', () => {
 
     it('an expired invite gives nothing at sign-in; inviting again starts a new one', async () => {
         if (!controls) return // needs the mock's clock control
-        const inv = await invite(asha, { hostLocationId: 'hl-B-102', name: 'Dev Patel', phone: '9825000009', relation: 'tenant' })
+        const inv = await invite(asha, { hostLocationId: 'hl-B-102', name: 'Dev Patel', phone: '9900000009', relation: 'tenant' })
         await control(server.url, `expire-invite/${inv.id}`)
         const [now] = (await invitesOf(asha, 'hl-B-102')).filter(i => i.id === inv.id)
         expect(now.status).toBe('expired')
         await expectCode(signIn(9), 'GATE_WRONG_CREDENTIALS')
-        const fresh = await invite(asha, { hostLocationId: 'hl-B-102', name: 'Dev Patel', phone: '9825000009', relation: 'tenant' })
+        const fresh = await invite(asha, { hostLocationId: 'hl-B-102', name: 'Dev Patel', phone: '9900000009', relation: 'tenant' })
         expect(fresh.id).not.toBe(inv.id)
         expect(fresh.status).toBe('pending')
     })

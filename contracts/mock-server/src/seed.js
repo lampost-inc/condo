@@ -81,8 +81,8 @@ export function seedSociety () {
     // Condo users who are not members anywhere yet: they sign in only once a household invite
     // for their phone is waiting (contract 2.1). demo-resident-8 and demo-resident-9.
     const condoUsers = [
-        { condoUserId: 'condo-user-8', name: 'Meera Iyer', phone: '+919825000008' },
-        { condoUserId: 'condo-user-9', name: 'Dev Patel', phone: '+919825000009' },
+        { condoUserId: 'condo-user-8', name: 'Meera Iyer', phone: '+919900000008' },
+        { condoUserId: 'condo-user-9', name: 'Dev Patel', phone: '+919900000009' },
     ]
     return { sites: [site, other], gates, hostLocations, hosts, regularVisitors, condoUsers }
 }

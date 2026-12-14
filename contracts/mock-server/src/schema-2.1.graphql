@@ -3,14 +3,14 @@
 # itself has no `pilotMetrics` field, so the regenerated contract always wins.
 
 enum HouseholdInviteStatusType { pending accepted revoked expired }
-enum HouseholdRelationType { family tenant staff other }
+enum HouseholdInviteRelationType { family tenant staff other }
 
 type HouseholdInvite {
   id: ID!
   hostLocation: HostLocation
   invitedName: String
   invitedPhone: String
-  relation: HouseholdRelationType
+  relation: HouseholdInviteRelationType
   status: HouseholdInviteStatusType
   invitedBy: Host
   expiresAt: String
@@ -36,7 +36,7 @@ input InviteHouseholdMemberInput {
   hostLocationId: ID!
   name: String!
   phone: String!
-  relation: HouseholdRelationType!
+  relation: HouseholdInviteRelationType!
   receivesApprovals: Boolean
 }
 input RevokeHouseholdInviteInput { inviteId: ID! }
