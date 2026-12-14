@@ -212,3 +212,18 @@ export async function escalate (server, reader, visitId, timeoutMs = 20000) {
 export function realId (url, id) {
     return urlIds.get(url)?.toReal[id] ?? id
 }
+
+/** A site admin (contract 2.1 pilot metrics). The mock accepts the Condo token demo-admin. */
+export async function admin (url) {
+    const data = await client(url)(`mutation {
+        authenticateWithCondoToken(data: { condoToken: "demo-admin" }) { token me { role site { id } } }
+    }`)
+    const { token, me } = data.authenticateWithCondoToken
+    return { token, me, gql: client(url, token) }
+}
+
+/** Expect a contract 2.1 abuse-limit refusal; returns extensions.retryAfterSec (may be undefined). */
+export async function expectTooMany (promise) {
+    const err = await expectCode(promise, 'TOO_MANY_REQUESTS')
+    return err.errors[0]?.extensions?.retryAfterSec
+}
