@@ -295,11 +295,16 @@ function isWithinRecurrence (recurrence, now, tz) {
     if (!recurrence) return true
     const { isoWeekday, minutes } = localClock(now, tz)
     const days = Array.isArray(recurrence.daysOfWeek) ? recurrence.daysOfWeek : []
-    if (days.length && !days.includes(isoWeekday)) return false
+    const onDay = (d) => !days.length || days.includes(d)
     const from = minutesOf(recurrence.fromTime)
     const to = minutesOf(recurrence.toTime)
-    if (from <= to) return minutes >= from && minutes <= to
-    return minutes >= from || minutes <= to // window over midnight
+    if (from <= to) return onDay(isoWeekday) && minutes >= from && minutes <= to
+    // A window over midnight (18:00-09:00): the part after midnight belongs to the previous
+    // day's entry, so a Monday-night pass still works at 02:00 on Tuesday. The guard app's
+    // offline check (mobile/src/guard/offline/siteTime.ts) uses the same rule.
+    if (minutes >= from) return onDay(isoWeekday)
+    const yesterday = isoWeekday === 1 ? 7 : isoWeekday - 1
+    return minutes <= to && onDay(yesterday)
 }
 
 module.exports = {
