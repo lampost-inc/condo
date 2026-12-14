@@ -9,10 +9,20 @@ const { find } = require('@open-condo/keystone/schema')
 // Both conditions are required, so a production deploy refuses demo tokens even if the flag leaks.
 const DEMO_TOKEN = /^demo-resident-(\d{1,4})$/
 
-function demoCondoUserId (token) {
+function demoNumber (token) {
     if (conf.NODE_ENV === 'production' || String(conf.GATE_DEV_FAKE_CONDO || '').toLowerCase() !== 'true') return null
     const match = DEMO_TOKEN.exec(String(token || ''))
-    return match ? `00000000-0000-4000-8000-${match[1].padStart(12, '0')}` : null
+    return match ? match[1] : null
+}
+
+function demoCondoUserId (token) {
+    const n = demoNumber(token)
+    return n ? `00000000-0000-4000-8000-${n.padStart(12, '0')}` : null
+}
+
+/** Phone of demo resident n without a seeded host: +91 99000 0000n (to test household invites). */
+function demoPhone (n) {
+    return `+9199000${String(n).padStart(5, '0')}`
 }
 
 let client = null
@@ -34,7 +44,11 @@ async function getCondoUser (token) {
     if (demoId) {
         // the demo user exists only if a seeded host carries their Condo id
         const [host] = await find('Host', { condoUserId: demoId, deletedAt: null })
-        return host ? { id: demoId, name: host.name, phone: host.phone } : null
+        if (host) return { id: demoId, name: host.name, phone: host.phone }
+        // or someone a household manager invited by the demo phone (contract 2.1)
+        const n = demoNumber(token)
+        const [invite] = await find('HouseholdInvite', { invitedPhone: demoPhone(n), status: 'pending', deletedAt: null })
+        return invite ? { id: demoId, name: invite.invitedName, phone: demoPhone(n) } : null
     }
     return await getClient().getCurrentUser(token)
 }
@@ -51,4 +65,4 @@ async function isGuardEmployee (organizationId, token) {
     return await getClient().isGuardEmployee(organizationId, token)
 }
 
-module.exports = { getCondoUser, getResidentUnits, isGuardEmployee }
+module.exports = { getCondoUser, getResidentUnits, isGuardEmployee, demoPhone }

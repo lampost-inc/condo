@@ -22,6 +22,7 @@ const EntryLog = generateServerUtils('EntryLog')
 const PushDevice = generateServerUtils('PushDevice')
 const GuardPin = generateServerUtils('GuardPin')
 const SiteAdmin = generateServerUtils('SiteAdmin')
+const HouseholdInvite = generateServerUtils('HouseholdInvite')
 /* AUTOGENERATE MARKER <CONST> */
 
 module.exports = {
@@ -39,5 +40,6 @@ module.exports = {
     PushDevice,
     GuardPin,
     SiteAdmin,
+    HouseholdInvite,
 /* AUTOGENERATE MARKER <EXPORTS> */
 }

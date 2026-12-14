@@ -105,6 +105,27 @@ const PUSH_KIND = {
 
 const DV_SENDER = { dv: 1, sender: { dv: 1, fingerprint: 'gate-service' } }
 
+// contract 2.1: household members
+const HOUSEHOLD_INVITE_STATUS = {
+    PENDING: 'pending',
+    ACCEPTED: 'accepted',
+    REVOKED: 'revoked',
+    EXPIRED: 'expired',
+}
+const HOUSEHOLD_INVITE_STATUSES = Object.values(HOUSEHOLD_INVITE_STATUS)
+const HOUSEHOLD_RELATIONS = ['family', 'tenant', 'staff', 'other']
+const HOUSEHOLD_INVITE_TTL_DAYS = 7
+const DEFAULT_PHONE_COUNTRY = 'IND'
+
+// contract 2.1: abuse limits (see utils/rateLimit.js)
+const RATE_LIMITS = {
+    GUARD_PIN_FAILURES: { max: 5, windowSec: 15 * 60 },
+    COLLECTION_OTP_FAILURES: { max: 5 },
+    GUARD_CODE_NOT_FOUND: { max: 30, windowSec: 10 * 60 },
+    CONDO_TOKEN_AUTH: { max: 20, windowSec: 60 },
+    HOUSEHOLD_INVITES: { max: 20, windowSec: 24 * 60 * 60 },
+}
+
 module.exports = {
     SITE_TYPES,
     SOCIETY_SITE_TYPE,
@@ -137,4 +158,10 @@ module.exports = {
     EVENT_TYPE,
     PUSH_KIND,
     DV_SENDER,
+    HOUSEHOLD_INVITE_STATUS,
+    HOUSEHOLD_INVITE_STATUSES,
+    HOUSEHOLD_RELATIONS,
+    HOUSEHOLD_INVITE_TTL_DAYS,
+    DEFAULT_PHONE_COUNTRY,
+    RATE_LIMITS,
 }

@@ -16,6 +16,8 @@ const {
     CREATE_GUEST_PASS_MUTATION, REVOKE_GUEST_PASS_MUTATION, VERIFY_PASS_MUTATION,
     CHECK_IN_REGULAR_VISITOR_MUTATION, CHECK_OUT_REGULAR_VISITOR_MUTATION, ATTENDANCE_MONTH_QUERY,
     LOG_DELIVERY_MUTATION, COLLECT_DELIVERY_MUTATION, MARK_EXIT_MUTATION, INSIDE_NOW_QUERY, OFFLINE_SNAPSHOT_QUERY,
+    HouseholdInvite: HouseholdInviteGQL, HOUSEHOLD_MEMBERS_QUERY, INVITE_HOUSEHOLD_MEMBER_MUTATION, REVOKE_HOUSEHOLD_INVITE_MUTATION,
+    REMOVE_HOUSEHOLD_MEMBER_MUTATION, UPDATE_HOUSEHOLD_MEMBER_MUTATION, PILOT_METRICS_QUERY, REGENERATE_COLLECTION_OTP_MUTATION,
 } = require('@gate/domains/gate/gql')
 const { RESIDENT_USER_TYPE, STAFF_USER_TYPE } = require('@gate/domains/user/constants')
 const { makeClientWithNewRegisteredAndLoggedInUser } = require('@gate/domains/user/utils/testSchema')
@@ -35,6 +37,7 @@ const EntryLog = generateGQLTestUtils(EntryLogGQL)
 const PushDevice = generateGQLTestUtils(PushDeviceGQL)
 const GuardPin = generateGQLTestUtils(GuardPinGQL)
 const SiteAdmin = generateGQLTestUtils(SiteAdminGQL)
+const HouseholdInvite = generateGQLTestUtils(HouseholdInviteGQL)
 /* AUTOGENERATE MARKER <CONST> */
 
 const sender = () => ({ dv: 1, fingerprint: faker.random.alphaNumeric(8) })
@@ -188,6 +191,16 @@ const markExitByTestClient = (client, gate, entry, extra = {}) => mutate(client,
 const insideNowByTestClient = (client, gate) => query(client, INSIDE_NOW_QUERY, { gateId: gate.id })
 const offlineSnapshotByTestClient = (client, gate) => query(client, OFFLINE_SNAPSHOT_QUERY, { gateId: gate.id })
 
+const householdMembersByTestClient = (client, hostLocation) => query(client, HOUSEHOLD_MEMBERS_QUERY, { hostLocationId: hostLocation.id })
+const inviteHouseholdMemberByTestClient = (client, hostLocation, extra = {}) => mutate(client, INVITE_HOUSEHOLD_MEMBER_MUTATION, {
+    hostLocationId: hostLocation.id, name: faker.name.fullName(), phone: `98${faker.datatype.number({ min: 10000000, max: 99999999 })}`, relation: 'family', ...extra,
+})
+const revokeHouseholdInviteByTestClient = (client, invite) => mutate(client, REVOKE_HOUSEHOLD_INVITE_MUTATION, { inviteId: invite.id })
+const removeHouseholdMemberByTestClient = (client, host) => mutate(client, REMOVE_HOUSEHOLD_MEMBER_MUTATION, { hostId: host.id })
+const updateHouseholdMemberByTestClient = (client, host, extra = {}) => mutate(client, UPDATE_HOUSEHOLD_MEMBER_MUTATION, { hostId: host.id, ...extra })
+const pilotMetricsByTestClient = (client, site, from, to) => query(client, PILOT_METRICS_QUERY, { siteId: site.id, from, to })
+const regenerateCollectionOtpByTestClient = (client, delivery) => mutate(client, REGENERATE_COLLECTION_OTP_MUTATION, { deliveryId: delivery.id })
+
 /* ------------------------------------------------------------------ actors */
 
 /** A signed-in user with a Host row at the location. */
@@ -262,5 +275,9 @@ module.exports = {
     logDeliveryByTestClient, collectDeliveryByTestClient,
     markExitByTestClient, insideNowByTestClient, offlineSnapshotByTestClient,
     makeHostClient, makeGuardClient, makeSiteAdminClient, makeSocietyFixture, expectGateError,
+    HouseholdInvite,
+    householdMembersByTestClient, inviteHouseholdMemberByTestClient, revokeHouseholdInviteByTestClient,
+    removeHouseholdMemberByTestClient, updateHouseholdMemberByTestClient,
+    pilotMetricsByTestClient, regenerateCollectionOtpByTestClient,
 /* AUTOGENERATE MARKER <EXPORTS> */
 }
