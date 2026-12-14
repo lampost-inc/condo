@@ -5,12 +5,14 @@
  */
 const { GQLCustomSchema, getSchemaCtx, find, getById } = require('@open-condo/keystone/schema')
 
-const { DV_SENDER, ROLE, SOCIETY_SITE_TYPE } = require('@gate/domains/gate/constants')
-const condo = require('@gate/domains/gate/utils/condo')
+const { DV_SENDER, ROLE, SOCIETY_SITE_TYPE, RATE_LIMITS } = require('@gate/domains/gate/constants')
 const { verifyPin } = require('@gate/domains/gate/utils/codes')
+const condo = require('@gate/domains/gate/utils/condo')
+const { assertUnderLimit, consume, hit, resetLimit, clientIp, tooManyRequests } = require('@gate/domains/gate/utils/rateLimit')
 const {
     gateError, forbidden, unauthenticated, notFound, invalid, getLive, loadGateWithSite, utils, ERROR_TYPES,
 } = require('@gate/domains/gate/utils/serverSchema/gate')
+const { acceptHouseholdInvites } = require('@gate/domains/gate/utils/serverSchema/household')
 const { getUserScope } = require('@gate/domains/gate/utils/serverSchema/scope')
 const { issueGateToken } = require('@gate/domains/gate/utils/serverSchema/tokens')
 const { RESIDENT_USER_TYPE, GUARD_USER_TYPE } = require('@gate/domains/user/constants')
@@ -34,6 +36,7 @@ async function issueTokenFor (context, user, me, provider, op) {
     if (!me.site) {
         throw gateError(context, { ...op, type: ERROR_TYPES.NO_SITE, message: 'This account is not linked to any site that uses the gate service yet' })
     }
+    await UserUtils.update(context, user.id, { ...DV_SENDER, lastSignInAt: new Date().toISOString() })
     const sessionToken = await startSession(context, user, provider)
     // the rest of this request (the nested `me` fields) is read as the signed-in user
     context.__gateSessionUser = user
@@ -152,6 +155,7 @@ const GateAuthService = new GQLCustomSchema('GateAuthService', {
             resolver: async (parent, { data }, context) => {
                 const condoToken = String(data.condoToken || '').trim()
                 if (!condoToken) throw invalid(context, AUTH_OP, 'condoToken is required', ['data', 'condoToken'])
+                await consume(context, AUTH_OP, 'condo-auth', clientIp(context), RATE_LIMITS.CONDO_TOKEN_AUTH)
 
                 let condoUser = null
                 try {
@@ -177,6 +181,8 @@ const GateAuthService = new GQLCustomSchema('GateAuthService', {
                 }
                 await syncResidentHosts(context, user, condoUser, units)
                 await linkHostsByCondoUserId(context, user, condoUser)
+                // contract 2.1: pending household invites for this phone become Host rows
+                await acceptHouseholdInvites(context, user, condoUser)
 
                 const me = await buildMe(context, user)
                 const token = await issueTokenFor(context, user, me, 'authenticateWithCondoToken', AUTH_OP)
@@ -193,14 +199,20 @@ const GateAuthService = new GQLCustomSchema('GateAuthService', {
                 const { gate, site } = await loadGateWithSite(gateId)
                 if (!gate || !site || !gate.isActive) throw notFound(context, GUARD_OP, 'Gate', ['data', 'gateId'])
 
+                // 5 wrong PINs from one phone at one gate lock that phone out for the rest of the window
+                const pinKey = `${gate.id}:${deviceId}`
+                await assertUnderLimit(context, GUARD_OP, 'guard-pin', pinKey, RATE_LIMITS.GUARD_PIN_FAILURES)
                 const pins = await find('GuardPin', { gate: { id: gate.id }, deletedAt: null })
                 let matched = false
                 for (const row of pins) {
                     if (await verifyPin(pin, row.pinHash)) { matched = true; break }
                 }
                 if (!matched) {
+                    const { count, retryAfterSec } = await hit('guard-pin', pinKey, RATE_LIMITS.GUARD_PIN_FAILURES)
+                    if (count >= RATE_LIMITS.GUARD_PIN_FAILURES.max) throw tooManyRequests(context, GUARD_OP, retryAfterSec)
                     throw gateError(context, { ...GUARD_OP, type: ERROR_TYPES.WRONG_CREDENTIALS, message: 'Wrong PIN', variable: ['data', 'pin'] })
                 }
+                await resetLimit('guard-pin', pinKey)
 
                 // a phone an admin removed stays out until an admin restores it
                 const removed = await find('GuardDevice', { gate: { id: gate.id }, deviceId, deletedAt_not: null })

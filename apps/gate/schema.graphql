@@ -21,6 +21,7 @@ type UserHistoryRecord {
   email: String
   phone: String
   condoUserId: ID
+  lastSignInAt: String
   password: String
   id: ID!
   v: Int
@@ -120,6 +121,14 @@ input UserHistoryRecordWhereInput {
   condoUserId_not: ID
   condoUserId_in: [ID]
   condoUserId_not_in: [ID]
+  lastSignInAt: String
+  lastSignInAt_not: String
+  lastSignInAt_lt: String
+  lastSignInAt_lte: String
+  lastSignInAt_gt: String
+  lastSignInAt_gte: String
+  lastSignInAt_in: [String]
+  lastSignInAt_not_in: [String]
   password: String
   password_not: String
   password_contains: String
@@ -235,6 +244,8 @@ enum SortUserHistoryRecordsBy {
   phone_DESC
   condoUserId_ASC
   condoUserId_DESC
+  lastSignInAt_ASC
+  lastSignInAt_DESC
   password_ASC
   password_DESC
   id_ASC
@@ -263,6 +274,7 @@ input UserHistoryRecordUpdateInput {
   email: String
   phone: String
   condoUserId: ID
+  lastSignInAt: String
   password: String
   v: Int
   createdAt: String
@@ -291,6 +303,7 @@ input UserHistoryRecordCreateInput {
   email: String
   phone: String
   condoUserId: ID
+  lastSignInAt: String
   password: String
   v: Int
   createdAt: String
@@ -366,6 +379,9 @@ type User {
   """ Id of the Condo user behind this account (set when the user signed in with a Condo token) 
   """
   condoUserId: ID
+
+  """ Last sign-in to the Resident or Guard app (pilot adoption metrics) """
+  lastSignInAt: String
 
   """ The user's password """
   password_is_set: Boolean
@@ -461,6 +477,14 @@ input UserWhereInput {
   condoUserId_not: ID
   condoUserId_in: [ID]
   condoUserId_not_in: [ID]
+  lastSignInAt: String
+  lastSignInAt_not: String
+  lastSignInAt_lt: String
+  lastSignInAt_lte: String
+  lastSignInAt_gt: String
+  lastSignInAt_gte: String
+  lastSignInAt_in: [String]
+  lastSignInAt_not_in: [String]
   password_is_set: Boolean
   id: ID
   id_not: ID
@@ -539,6 +563,8 @@ enum SortUsersBy {
   phone_DESC
   condoUserId_ASC
   condoUserId_DESC
+  lastSignInAt_ASC
+  lastSignInAt_DESC
   id_ASC
   id_DESC
   v_ASC
@@ -565,6 +591,7 @@ input UserUpdateInput {
   email: String
   phone: String
   condoUserId: ID
+  lastSignInAt: String
   password: String
   v: Int
   createdAt: String
@@ -590,6 +617,7 @@ input UserCreateInput {
   email: String
   phone: String
   condoUserId: ID
+  lastSignInAt: String
   password: String
   v: Int
   createdAt: String
@@ -8410,6 +8438,645 @@ input SiteAdminsCreateInput {
   data: SiteAdminCreateInput
 }
 
+enum HouseholdInviteHistoryRecordHistoryActionType {
+  c
+  u
+  d
+}
+
+""" A keystone list """
+type HouseholdInviteHistoryRecord {
+  """
+  This virtual field will be resolved in one of the following ways (in this order):
+   1. Execution of 'labelResolver' set on the HouseholdInviteHistoryRecord List config, or
+   2. As an alias to the field set on 'labelField' in the HouseholdInviteHistoryRecord List config, or
+   3. As an alias to a 'name' field on the HouseholdInviteHistoryRecord List (if one exists), or
+   4. As an alias to the 'id' field on the HouseholdInviteHistoryRecord List.
+  """
+  _label_: String
+  site: String
+  hostLocation: String
+  invitedName: String
+  invitedPhone: String
+  relation: String
+  receivesApprovals: Boolean
+  status: String
+  invitedBy: String
+  expiresAt: String
+  acceptedAt: String
+  acceptedHost: String
+  id: ID!
+  v: Int
+  createdAt: String
+  updatedAt: String
+  createdBy: String
+  updatedBy: String
+  deletedAt: String
+  newId: JSON
+  dv: Int
+  sender: JSON
+  history_date: String
+  history_action: HouseholdInviteHistoryRecordHistoryActionType
+  history_id: String
+}
+
+input HouseholdInviteHistoryRecordWhereInput {
+  AND: [HouseholdInviteHistoryRecordWhereInput]
+  OR: [HouseholdInviteHistoryRecordWhereInput]
+  site: String
+  site_not: String
+  site_in: [String]
+  site_not_in: [String]
+  hostLocation: String
+  hostLocation_not: String
+  hostLocation_in: [String]
+  hostLocation_not_in: [String]
+  invitedName: String
+  invitedName_not: String
+  invitedName_contains: String
+  invitedName_not_contains: String
+  invitedName_starts_with: String
+  invitedName_not_starts_with: String
+  invitedName_ends_with: String
+  invitedName_not_ends_with: String
+  invitedName_i: String
+  invitedName_not_i: String
+  invitedName_contains_i: String
+  invitedName_not_contains_i: String
+  invitedName_starts_with_i: String
+  invitedName_not_starts_with_i: String
+  invitedName_ends_with_i: String
+  invitedName_not_ends_with_i: String
+  invitedName_in: [String]
+  invitedName_not_in: [String]
+  invitedPhone: String
+  invitedPhone_not: String
+  invitedPhone_contains: String
+  invitedPhone_not_contains: String
+  invitedPhone_starts_with: String
+  invitedPhone_not_starts_with: String
+  invitedPhone_ends_with: String
+  invitedPhone_not_ends_with: String
+  invitedPhone_i: String
+  invitedPhone_not_i: String
+  invitedPhone_contains_i: String
+  invitedPhone_not_contains_i: String
+  invitedPhone_starts_with_i: String
+  invitedPhone_not_starts_with_i: String
+  invitedPhone_ends_with_i: String
+  invitedPhone_not_ends_with_i: String
+  invitedPhone_in: [String]
+  invitedPhone_not_in: [String]
+  relation: String
+  relation_not: String
+  relation_contains: String
+  relation_not_contains: String
+  relation_starts_with: String
+  relation_not_starts_with: String
+  relation_ends_with: String
+  relation_not_ends_with: String
+  relation_i: String
+  relation_not_i: String
+  relation_contains_i: String
+  relation_not_contains_i: String
+  relation_starts_with_i: String
+  relation_not_starts_with_i: String
+  relation_ends_with_i: String
+  relation_not_ends_with_i: String
+  relation_in: [String]
+  relation_not_in: [String]
+  receivesApprovals: Boolean
+  receivesApprovals_not: Boolean
+  status: String
+  status_not: String
+  status_contains: String
+  status_not_contains: String
+  status_starts_with: String
+  status_not_starts_with: String
+  status_ends_with: String
+  status_not_ends_with: String
+  status_i: String
+  status_not_i: String
+  status_contains_i: String
+  status_not_contains_i: String
+  status_starts_with_i: String
+  status_not_starts_with_i: String
+  status_ends_with_i: String
+  status_not_ends_with_i: String
+  status_in: [String]
+  status_not_in: [String]
+  invitedBy: String
+  invitedBy_not: String
+  invitedBy_in: [String]
+  invitedBy_not_in: [String]
+  expiresAt: String
+  expiresAt_not: String
+  expiresAt_lt: String
+  expiresAt_lte: String
+  expiresAt_gt: String
+  expiresAt_gte: String
+  expiresAt_in: [String]
+  expiresAt_not_in: [String]
+  acceptedAt: String
+  acceptedAt_not: String
+  acceptedAt_lt: String
+  acceptedAt_lte: String
+  acceptedAt_gt: String
+  acceptedAt_gte: String
+  acceptedAt_in: [String]
+  acceptedAt_not_in: [String]
+  acceptedHost: String
+  acceptedHost_not: String
+  acceptedHost_in: [String]
+  acceptedHost_not_in: [String]
+  id: ID
+  id_not: ID
+  id_in: [ID]
+  id_not_in: [ID]
+  v: Int
+  v_not: Int
+  v_lt: Int
+  v_lte: Int
+  v_gt: Int
+  v_gte: Int
+  v_in: [Int]
+  v_not_in: [Int]
+  createdAt: String
+  createdAt_not: String
+  createdAt_lt: String
+  createdAt_lte: String
+  createdAt_gt: String
+  createdAt_gte: String
+  createdAt_in: [String]
+  createdAt_not_in: [String]
+  updatedAt: String
+  updatedAt_not: String
+  updatedAt_lt: String
+  updatedAt_lte: String
+  updatedAt_gt: String
+  updatedAt_gte: String
+  updatedAt_in: [String]
+  updatedAt_not_in: [String]
+  createdBy: String
+  createdBy_not: String
+  createdBy_in: [String]
+  createdBy_not_in: [String]
+  updatedBy: String
+  updatedBy_not: String
+  updatedBy_in: [String]
+  updatedBy_not_in: [String]
+  deletedAt: String
+  deletedAt_not: String
+  deletedAt_lt: String
+  deletedAt_lte: String
+  deletedAt_gt: String
+  deletedAt_gte: String
+  deletedAt_in: [String]
+  deletedAt_not_in: [String]
+  newId: JSON
+  newId_not: JSON
+  newId_in: [JSON]
+  newId_not_in: [JSON]
+  dv: Int
+  dv_not: Int
+  dv_lt: Int
+  dv_lte: Int
+  dv_gt: Int
+  dv_gte: Int
+  dv_in: [Int]
+  dv_not_in: [Int]
+  sender: JSON
+  sender_not: JSON
+  sender_in: [JSON]
+  sender_not_in: [JSON]
+  history_date: String
+  history_date_not: String
+  history_date_lt: String
+  history_date_lte: String
+  history_date_gt: String
+  history_date_gte: String
+  history_date_in: [String]
+  history_date_not_in: [String]
+  history_action: HouseholdInviteHistoryRecordHistoryActionType
+  history_action_not: HouseholdInviteHistoryRecordHistoryActionType
+  history_action_in: [HouseholdInviteHistoryRecordHistoryActionType]
+  history_action_not_in: [HouseholdInviteHistoryRecordHistoryActionType]
+  history_id: String
+  history_id_not: String
+  history_id_in: [String]
+  history_id_not_in: [String]
+}
+
+input HouseholdInviteHistoryRecordWhereUniqueInput {
+  id: ID!
+}
+
+enum SortHouseholdInviteHistoryRecordsBy {
+  invitedName_ASC
+  invitedName_DESC
+  invitedPhone_ASC
+  invitedPhone_DESC
+  relation_ASC
+  relation_DESC
+  receivesApprovals_ASC
+  receivesApprovals_DESC
+  status_ASC
+  status_DESC
+  expiresAt_ASC
+  expiresAt_DESC
+  acceptedAt_ASC
+  acceptedAt_DESC
+  id_ASC
+  id_DESC
+  v_ASC
+  v_DESC
+  createdAt_ASC
+  createdAt_DESC
+  updatedAt_ASC
+  updatedAt_DESC
+  deletedAt_ASC
+  deletedAt_DESC
+  dv_ASC
+  dv_DESC
+  history_date_ASC
+  history_date_DESC
+  history_action_ASC
+  history_action_DESC
+}
+
+input HouseholdInviteHistoryRecordUpdateInput {
+  site: String
+  hostLocation: String
+  invitedName: String
+  invitedPhone: String
+  relation: String
+  receivesApprovals: Boolean
+  status: String
+  invitedBy: String
+  expiresAt: String
+  acceptedAt: String
+  acceptedHost: String
+  v: Int
+  createdAt: String
+  updatedAt: String
+  createdBy: String
+  updatedBy: String
+  deletedAt: String
+  newId: JSON
+  dv: Int
+  sender: JSON
+  history_date: String
+  history_action: HouseholdInviteHistoryRecordHistoryActionType
+  history_id: String
+}
+
+input HouseholdInviteHistoryRecordsUpdateInput {
+  id: ID!
+  data: HouseholdInviteHistoryRecordUpdateInput
+}
+
+input HouseholdInviteHistoryRecordCreateInput {
+  site: String
+  hostLocation: String
+  invitedName: String
+  invitedPhone: String
+  relation: String
+  receivesApprovals: Boolean
+  status: String
+  invitedBy: String
+  expiresAt: String
+  acceptedAt: String
+  acceptedHost: String
+  v: Int
+  createdAt: String
+  updatedAt: String
+  createdBy: String
+  updatedBy: String
+  deletedAt: String
+  newId: JSON
+  dv: Int
+  sender: JSON
+  history_date: String
+  history_action: HouseholdInviteHistoryRecordHistoryActionType
+  history_id: String
+}
+
+input HouseholdInviteHistoryRecordsCreateInput {
+  data: HouseholdInviteHistoryRecordCreateInput
+}
+
+enum HouseholdInviteRelationType {
+  family
+  tenant
+  staff
+  other
+}
+
+enum HouseholdInviteStatusType {
+  pending
+  accepted
+  revoked
+  expired
+}
+
+""" An invitation to join a flat or department as a host. Accepted when the invited phone signs in (contract 2.1) 
+"""
+type HouseholdInvite {
+  """
+  This virtual field will be resolved in one of the following ways (in this order):
+   1. Execution of 'labelResolver' set on the HouseholdInvite List config, or
+   2. As an alias to the field set on 'labelField' in the HouseholdInvite List config, or
+   3. As an alias to a 'name' field on the HouseholdInvite List (if one exists), or
+   4. As an alias to the 'id' field on the HouseholdInvite List.
+  """
+  _label_: String
+
+  """ Site of the location """
+  site: Site
+
+  """ Flat or department the person is invited to """
+  hostLocation: HostLocation
+
+  """ Name given by the inviter """
+  invitedName: String
+
+  """ Phone in E.164; matched against the Condo user's phone at sign-in """
+  invitedPhone: String
+
+  """ family, tenant, staff or other """
+  relation: HouseholdInviteRelationType
+
+  """ Whether the new member will be asked to approve visitors """
+  receivesApprovals: Boolean
+
+  """ pending, accepted, revoked or expired """
+  status: HouseholdInviteStatusType
+
+  """ Host who sent it (null when a site admin did) """
+  invitedBy: Host
+
+  """ After this the invite can no longer be accepted """
+  expiresAt: String
+
+  """ When the invited person signed in and joined """
+  acceptedAt: String
+
+  """ Host row created on acceptance """
+  acceptedHost: Host
+  id: ID!
+  v: Int
+  createdAt: String
+  updatedAt: String
+
+  """ Identifies a user, which has created this record. It is a technical connection, that can represent real users, as well as automated systems (bots, scripts). This field should not participate in business logic. 
+  """
+  createdBy: User
+
+  """ Identifies a user, which has updated this record. It is a technical connection, that can represent real users, as well as automated systems (bots, scripts). This field should not participate in business logic. 
+  """
+  updatedBy: User
+  deletedAt: String
+  newId: String
+
+  """ Data structure Version """
+  dv: Int
+
+  """ Client-side device identification used for the anti-fraud detection. Example `{ "dv":1, "fingerprint":"VaxSw2aXZa"}`. Where the `fingerprint` should be the same for the same devices and it's not linked to the user ID. It's the device ID like browser / mobile application / remote system 
+  """
+  sender: SenderField
+}
+
+input HouseholdInviteWhereInput {
+  AND: [HouseholdInviteWhereInput]
+  OR: [HouseholdInviteWhereInput]
+  site: SiteWhereInput
+  site_is_null: Boolean
+  hostLocation: HostLocationWhereInput
+  hostLocation_is_null: Boolean
+  invitedName: String
+  invitedName_not: String
+  invitedName_contains: String
+  invitedName_not_contains: String
+  invitedName_starts_with: String
+  invitedName_not_starts_with: String
+  invitedName_ends_with: String
+  invitedName_not_ends_with: String
+  invitedName_i: String
+  invitedName_not_i: String
+  invitedName_contains_i: String
+  invitedName_not_contains_i: String
+  invitedName_starts_with_i: String
+  invitedName_not_starts_with_i: String
+  invitedName_ends_with_i: String
+  invitedName_not_ends_with_i: String
+  invitedName_in: [String]
+  invitedName_not_in: [String]
+  invitedPhone: String
+  invitedPhone_not: String
+  invitedPhone_contains: String
+  invitedPhone_not_contains: String
+  invitedPhone_starts_with: String
+  invitedPhone_not_starts_with: String
+  invitedPhone_ends_with: String
+  invitedPhone_not_ends_with: String
+  invitedPhone_i: String
+  invitedPhone_not_i: String
+  invitedPhone_contains_i: String
+  invitedPhone_not_contains_i: String
+  invitedPhone_starts_with_i: String
+  invitedPhone_not_starts_with_i: String
+  invitedPhone_ends_with_i: String
+  invitedPhone_not_ends_with_i: String
+  invitedPhone_in: [String]
+  invitedPhone_not_in: [String]
+  relation: HouseholdInviteRelationType
+  relation_not: HouseholdInviteRelationType
+  relation_in: [HouseholdInviteRelationType]
+  relation_not_in: [HouseholdInviteRelationType]
+  receivesApprovals: Boolean
+  receivesApprovals_not: Boolean
+  status: HouseholdInviteStatusType
+  status_not: HouseholdInviteStatusType
+  status_in: [HouseholdInviteStatusType]
+  status_not_in: [HouseholdInviteStatusType]
+  invitedBy: HostWhereInput
+  invitedBy_is_null: Boolean
+  expiresAt: String
+  expiresAt_not: String
+  expiresAt_lt: String
+  expiresAt_lte: String
+  expiresAt_gt: String
+  expiresAt_gte: String
+  expiresAt_in: [String]
+  expiresAt_not_in: [String]
+  acceptedAt: String
+  acceptedAt_not: String
+  acceptedAt_lt: String
+  acceptedAt_lte: String
+  acceptedAt_gt: String
+  acceptedAt_gte: String
+  acceptedAt_in: [String]
+  acceptedAt_not_in: [String]
+  acceptedHost: HostWhereInput
+  acceptedHost_is_null: Boolean
+  id: ID
+  id_not: ID
+  id_in: [ID]
+  id_not_in: [ID]
+  v: Int
+  v_not: Int
+  v_lt: Int
+  v_lte: Int
+  v_gt: Int
+  v_gte: Int
+  v_in: [Int]
+  v_not_in: [Int]
+  createdAt: String
+  createdAt_not: String
+  createdAt_lt: String
+  createdAt_lte: String
+  createdAt_gt: String
+  createdAt_gte: String
+  createdAt_in: [String]
+  createdAt_not_in: [String]
+  updatedAt: String
+  updatedAt_not: String
+  updatedAt_lt: String
+  updatedAt_lte: String
+  updatedAt_gt: String
+  updatedAt_gte: String
+  updatedAt_in: [String]
+  updatedAt_not_in: [String]
+  createdBy: UserWhereInput
+  createdBy_is_null: Boolean
+  updatedBy: UserWhereInput
+  updatedBy_is_null: Boolean
+  deletedAt: String
+  deletedAt_not: String
+  deletedAt_lt: String
+  deletedAt_lte: String
+  deletedAt_gt: String
+  deletedAt_gte: String
+  deletedAt_in: [String]
+  deletedAt_not_in: [String]
+  newId: String
+  newId_not: String
+  newId_in: [String]
+  newId_not_in: [String]
+  dv: Int
+  dv_not: Int
+  dv_lt: Int
+  dv_lte: Int
+  dv_gt: Int
+  dv_gte: Int
+  dv_in: [Int]
+  dv_not_in: [Int]
+  sender: SenderFieldInput
+  sender_not: SenderFieldInput
+  sender_in: [SenderFieldInput]
+  sender_not_in: [SenderFieldInput]
+}
+
+input HouseholdInviteWhereUniqueInput {
+  id: ID!
+}
+
+enum SortHouseholdInvitesBy {
+  site_ASC
+  site_DESC
+  hostLocation_ASC
+  hostLocation_DESC
+  invitedName_ASC
+  invitedName_DESC
+  invitedPhone_ASC
+  invitedPhone_DESC
+  relation_ASC
+  relation_DESC
+  receivesApprovals_ASC
+  receivesApprovals_DESC
+  status_ASC
+  status_DESC
+  invitedBy_ASC
+  invitedBy_DESC
+  expiresAt_ASC
+  expiresAt_DESC
+  acceptedAt_ASC
+  acceptedAt_DESC
+  acceptedHost_ASC
+  acceptedHost_DESC
+  id_ASC
+  id_DESC
+  v_ASC
+  v_DESC
+  createdAt_ASC
+  createdAt_DESC
+  updatedAt_ASC
+  updatedAt_DESC
+  createdBy_ASC
+  createdBy_DESC
+  updatedBy_ASC
+  updatedBy_DESC
+  deletedAt_ASC
+  deletedAt_DESC
+  dv_ASC
+  dv_DESC
+}
+
+input HouseholdInviteUpdateInput {
+  site: SiteRelateToOneInput
+  hostLocation: HostLocationRelateToOneInput
+  invitedName: String
+  invitedPhone: String
+  relation: HouseholdInviteRelationType
+  receivesApprovals: Boolean
+  status: HouseholdInviteStatusType
+  invitedBy: HostRelateToOneInput
+  expiresAt: String
+  acceptedAt: String
+  acceptedHost: HostRelateToOneInput
+  v: Int
+  createdAt: String
+  updatedAt: String
+  createdBy: UserRelateToOneInput
+  updatedBy: UserRelateToOneInput
+  deletedAt: String
+  newId: String
+  dv: Int
+  sender: SenderFieldInput
+}
+
+input HouseholdInvitesUpdateInput {
+  id: ID!
+  data: HouseholdInviteUpdateInput
+}
+
+input HouseholdInviteCreateInput {
+  site: SiteRelateToOneInput
+  hostLocation: HostLocationRelateToOneInput
+  invitedName: String
+  invitedPhone: String
+  relation: HouseholdInviteRelationType
+  receivesApprovals: Boolean
+  status: HouseholdInviteStatusType
+  invitedBy: HostRelateToOneInput
+  expiresAt: String
+  acceptedAt: String
+  acceptedHost: HostRelateToOneInput
+  v: Int
+  createdAt: String
+  updatedAt: String
+  createdBy: UserRelateToOneInput
+  updatedBy: UserRelateToOneInput
+  deletedAt: String
+  newId: String
+  dv: Int
+  sender: SenderFieldInput
+}
+
+input HouseholdInvitesCreateInput {
+  data: HouseholdInviteCreateInput
+}
+
 """
 The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
 """
@@ -8753,6 +9420,10 @@ input CollectDeliveryInput {
   otp: String!
 }
 
+input RegenerateCollectionOtpInput {
+  deliveryId: ID!
+}
+
 input MarkExitInput {
   entryLogId: ID!
   gateId: ID!
@@ -8788,6 +9459,55 @@ type OfflineSnapshot {
   passes: [OfflinePass!]!
   regularVisitors: [OfflineRegularVisitor!]!
   hostLocations: [HostLocation!]!
+}
+
+type HouseholdMember {
+  host: Host!
+  isManager: Boolean!
+  isMe: Boolean!
+}
+
+input InviteHouseholdMemberInput {
+  hostLocationId: ID!
+  name: String!
+  phone: String!
+  relation: HouseholdInviteRelationType!
+  receivesApprovals: Boolean
+}
+
+input RevokeHouseholdInviteInput {
+  inviteId: ID!
+}
+
+input RemoveHouseholdMemberInput {
+  hostId: ID!
+}
+
+input UpdateHouseholdMemberInput {
+  hostId: ID!
+  receivesApprovals: Boolean
+  escalationOrder: Int
+}
+
+type PilotMetrics {
+  siteId: ID!
+  from: String!
+  to: String!
+  visitsTotal: Int!
+  visitsByPurpose: JSON!
+  visitsByOutcome: JSON!
+  approvalResponseP50Sec: Float
+  approvalResponseP90Sec: Float
+  decidedWithinTimeoutShare: Float
+  noResponseShare: Float
+  passEntries: Int!
+  regularVisitorEntries: Int!
+  deliveriesLogged: Int!
+  deliveriesCollected: Int!
+  hostsTotal: Int!
+  hostsSignedIn: Int!
+  activeGuardDevices: Int!
+  entriesByDay: JSON!
 }
 
 type unauthenticateUserOutput {
@@ -9204,6 +9924,34 @@ type Query {
   """ Retrieve the meta-data for the SiteAdmin list. """
   _SiteAdminsMeta: _ListMeta
 
+  """ Search for all HouseholdInviteHistoryRecord items which match the where clause. 
+  """
+  allHouseholdInviteHistoryRecords(where: HouseholdInviteHistoryRecordWhereInput, search: String, sortBy: [SortHouseholdInviteHistoryRecordsBy!], orderBy: String, first: Int, skip: Int): [HouseholdInviteHistoryRecord]
+
+  """ Search for the HouseholdInviteHistoryRecord item with the matching ID. 
+  """
+  HouseholdInviteHistoryRecord(where: HouseholdInviteHistoryRecordWhereUniqueInput!): HouseholdInviteHistoryRecord
+
+  """ Perform a meta-query on all HouseholdInviteHistoryRecord items which match the where clause. 
+  """
+  _allHouseholdInviteHistoryRecordsMeta(where: HouseholdInviteHistoryRecordWhereInput, search: String, sortBy: [SortHouseholdInviteHistoryRecordsBy!], orderBy: String, first: Int, skip: Int): _QueryMeta
+
+  """ Retrieve the meta-data for the HouseholdInviteHistoryRecord list. """
+  _HouseholdInviteHistoryRecordsMeta: _ListMeta
+
+  """ Search for all HouseholdInvite items which match the where clause. """
+  allHouseholdInvites(where: HouseholdInviteWhereInput, search: String, sortBy: [SortHouseholdInvitesBy!], orderBy: String, first: Int, skip: Int): [HouseholdInvite]
+
+  """ Search for the HouseholdInvite item with the matching ID. """
+  HouseholdInvite(where: HouseholdInviteWhereUniqueInput!): HouseholdInvite
+
+  """ Perform a meta-query on all HouseholdInvite items which match the where clause. 
+  """
+  _allHouseholdInvitesMeta(where: HouseholdInviteWhereInput, search: String, sortBy: [SortHouseholdInvitesBy!], orderBy: String, first: Int, skip: Int): _QueryMeta
+
+  """ Retrieve the meta-data for the HouseholdInvite list. """
+  _HouseholdInvitesMeta: _ListMeta
+
   """ Retrieve the meta-data for all lists. """
   _ksListsMeta(where: _ksListsMetaInput): [_ListMeta]
   me: Me
@@ -9225,6 +9973,16 @@ type Query {
   Hashed passes and regular-visitor codes valid in the next 24 hours, for offline checks on the guard phone
   """
   offlineSnapshot(gateId: ID!): OfflineSnapshot!
+
+  """
+  The hosts of a flat or department, managers first. For its members and site admins
+  """
+  householdMembers(hostLocationId: ID!): [HouseholdMember!]!
+
+  """
+  Pilot numbers for one site over [from, to): approval response times, outcomes, entries, adoption. Site admins only
+  """
+  pilotMetrics(siteId: ID!, from: String!, to: String!): PilotMetrics!
 
   """The version of the Keystone application serving this API."""
   appVersion: String
@@ -9772,6 +10530,42 @@ type Mutation {
   """ Delete multiple SiteAdmin items by ID. """
   deleteSiteAdmins(ids: [ID!]): [SiteAdmin]
 
+  """ Create a single HouseholdInviteHistoryRecord item. """
+  createHouseholdInviteHistoryRecord(data: HouseholdInviteHistoryRecordCreateInput): HouseholdInviteHistoryRecord
+
+  """ Create multiple HouseholdInviteHistoryRecord items. """
+  createHouseholdInviteHistoryRecords(data: [HouseholdInviteHistoryRecordsCreateInput]): [HouseholdInviteHistoryRecord]
+
+  """ Update a single HouseholdInviteHistoryRecord item by ID. """
+  updateHouseholdInviteHistoryRecord(id: ID!, data: HouseholdInviteHistoryRecordUpdateInput): HouseholdInviteHistoryRecord
+
+  """ Update multiple HouseholdInviteHistoryRecord items by ID. """
+  updateHouseholdInviteHistoryRecords(data: [HouseholdInviteHistoryRecordsUpdateInput]): [HouseholdInviteHistoryRecord]
+
+  """ Delete a single HouseholdInviteHistoryRecord item by ID. """
+  deleteHouseholdInviteHistoryRecord(id: ID!): HouseholdInviteHistoryRecord
+
+  """ Delete multiple HouseholdInviteHistoryRecord items by ID. """
+  deleteHouseholdInviteHistoryRecords(ids: [ID!]): [HouseholdInviteHistoryRecord]
+
+  """ Create a single HouseholdInvite item. """
+  createHouseholdInvite(data: HouseholdInviteCreateInput): HouseholdInvite
+
+  """ Create multiple HouseholdInvite items. """
+  createHouseholdInvites(data: [HouseholdInvitesCreateInput]): [HouseholdInvite]
+
+  """ Update a single HouseholdInvite item by ID. """
+  updateHouseholdInvite(id: ID!, data: HouseholdInviteUpdateInput): HouseholdInvite
+
+  """ Update multiple HouseholdInvite items by ID. """
+  updateHouseholdInvites(data: [HouseholdInvitesUpdateInput]): [HouseholdInvite]
+
+  """ Delete a single HouseholdInvite item by ID. """
+  deleteHouseholdInvite(id: ID!): HouseholdInvite
+
+  """ Delete multiple HouseholdInvite items by ID. """
+  deleteHouseholdInvites(ids: [ID!]): [HouseholdInvite]
+
   """
   Exchanges a Condo resident token (phone + SMS sign-in in the Resident app) for a gate session
   """
@@ -9829,8 +10623,31 @@ type Mutation {
   """
   collectDelivery(data: CollectDeliveryInput!): Delivery!
 
+  """
+  A host of the parcel's flat/department gets a new collection code (e.g. after 5 wrong codes voided the old one)
+  """
+  regenerateCollectionOtp(data: RegenerateCollectionOtpInput!): Delivery!
+
   """The guard marks someone on the inside list as gone"""
   markExit(data: MarkExitInput!): EntryLog!
+
+  """
+  The manager invites someone by phone; they join when that phone signs in. Inviting again refreshes the pending invite
+  """
+  inviteHouseholdMember(data: InviteHouseholdMemberInput!): HouseholdInvite!
+
+  """The manager withdraws a pending invite"""
+  revokeHouseholdInvite(data: RevokeHouseholdInviteInput!): HouseholdInvite!
+
+  """
+  The manager removes a member: they stop getting approvals and pushes at once, and lose access on their next request
+  """
+  removeHouseholdMember(data: RemoveHouseholdMemberInput!): Host!
+
+  """
+  The manager changes whether a member approves visitors and their place in the escalation order (1 = manager, asked first)
+  """
+  updateHouseholdMember(data: UpdateHouseholdMemberInput!): Host!
 
   """ Authenticate and generate a token for a User with the Password Authentication Strategy. 
   """

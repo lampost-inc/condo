@@ -23,6 +23,9 @@ const { PassService } = require('./PassService')
 const { RegularVisitorService } = require('./RegularVisitorService')
 const { DeliveryService } = require('./DeliveryService')
 const { EntryService } = require('./EntryService')
+const { HouseholdInvite } = require('./HouseholdInvite')
+const { HouseholdService } = require('./HouseholdService')
+const { MetricsService } = require('./MetricsService')
 /* AUTOGENERATE MARKER <REQUIRE> */
 
 module.exports = {
@@ -46,5 +49,8 @@ module.exports = {
     RegularVisitorService,
     DeliveryService,
     EntryService,
+    HouseholdInvite,
+    HouseholdService,
+    MetricsService,
 /* AUTOGENERATE MARKER <EXPORTS> */
 }

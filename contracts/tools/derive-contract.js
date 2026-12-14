@@ -20,23 +20,26 @@ const real = buildSchema(fs.readFileSync(realPath, 'utf8'))
 
 const QUERIES = ['me', 'allVisits', 'Visit', 'allPasses', 'Pass', 'allRegularVisitors', 'allAttendances',
     'attendanceMonth', 'allDeliveries', 'allEntryLogs', 'insideNow', 'allHostLocations', 'hostsForLocation',
-    'offlineSnapshot']
+    'offlineSnapshot', 'householdMembers', 'allHouseholdInvites', 'pilotMetrics']
 const MUTATIONS = ['authenticateWithCondoToken', 'guardDutyLogin', 'registerPushDevice',
     'createVisitRequest', 'cancelVisitRequest', 'verifyPass', 'checkInRegularVisitor', 'checkOutRegularVisitor',
     'logDelivery', 'markExit', 'decideVisitRequest', 'createGuestPass', 'revokeGuestPass',
-    'createRegularVisitor', 'updateRegularVisitor', 'collectDelivery']
+    'createRegularVisitor', 'updateRegularVisitor', 'collectDelivery',
+    'inviteHouseholdMember', 'revokeHouseholdInvite', 'removeHouseholdMember', 'updateHouseholdMember', 'regenerateCollectionOtp']
 
 const META = ['id', 'createdAt', 'updatedAt']
 // Output types: fields kept. '*' keeps every field of a custom (non-Keystone) type.
 const OUT = {
     Me: '*', AuthResult: '*', VerifyPassResult: '*', CheckInResult: '*', OfflineSnapshot: '*', OfflinePass: '*',
     OfflineRegularVisitor: '*', AttendanceMonth: '*', AttendanceDay: '*', HostContact: '*',
+    HouseholdMember: '*', PilotMetrics: '*',
+    HouseholdInvite: [...META, 'hostLocation', 'invitedName', 'invitedPhone', 'relation', 'receivesApprovals', 'status', 'invitedBy', 'expiresAt', 'acceptedAt', 'acceptedHost'],
     File: ['id', 'publicUrl', 'mimetype', 'originalFilename'],
     Site: [...META, 'name', 'siteType', 'condoOrganizationId', 'condoPropertyId', 'timezone', 'approvalTimeoutSec', 'maxEscalationLevel', 'visitorDataRetentionDays', 'isAdministeredByMe'],
     Gate: [...META, 'site', 'name', 'isActive'],
     GuardDevice: [...META, 'gate', 'deviceId', 'label', 'onDutyGuardName', 'lastSeenAt'],
     HostLocation: [...META, 'site', 'name', 'condoPropertyId', 'condoUnitName', 'condoUnitType'],
-    Host: [...META, 'site', 'hostLocation', 'name', 'phone', 'condoUserId', 'escalationOrder', 'receivesApprovals', 'isLocationHead'],
+    Host: [...META, 'site', 'hostLocation', 'name', 'phone', 'condoUserId', 'escalationOrder', 'receivesApprovals', 'isLocationHead', 'deletedAt'],
     Visit: [...META, 'gate', 'hostLocation', 'visitorName', 'visitorPhone', 'photo', 'purpose', 'note', 'status', 'escalationLevel', 'nextEscalationAt', 'decidedBy', 'decidedAt', 'createdByDevice', 'pass', 'clientRequestId'],
     Pass: [...META, 'hostLocation', 'issuedBy', 'visitorName', 'visitorPhone', 'kind', 'code', 'qrToken', 'validFrom', 'validTo', 'recurrence', 'maxUses', 'uses', 'isRevoked', 'shareText'],
     RegularVisitor: [...META, 'site', 'name', 'phone', 'photo', 'role', 'hostLocations', 'accessCode', 'qrToken', 'permitExpiresOn', 'entryAlertsEnabled', 'isActive', 'isInside'],
@@ -52,6 +55,9 @@ const IN = {
     CreateGuestPassInput: '*', RevokeGuestPassInput: '*', VerifyPassInput: '*', RegularVisitorCodeInput: '*',
     LogDeliveryInput: '*', CollectDeliveryInput: '*', MarkExitInput: '*', PassRecurrenceInput: '*',
     SenderFieldInput: '*',
+    InviteHouseholdMemberInput: '*', RevokeHouseholdInviteInput: '*', RemoveHouseholdMemberInput: '*', UpdateHouseholdMemberInput: '*',
+    RegenerateCollectionOtpInput: '*',
+    HouseholdInviteWhereInput: ['AND', 'OR', 'id', 'id_in', 'hostLocation', 'status', 'status_in', 'invitedPhone'],
     VisitWhereInput: ['AND', 'OR', 'id', 'id_in', 'gate', 'hostLocation', 'status', 'status_in', 'createdAt_gte', 'createdAt_lte'],
     VisitWhereUniqueInput: ['id'],
     PassWhereInput: ['AND', 'OR', 'id', 'id_in', 'hostLocation', 'isRevoked', 'validTo_gte'],

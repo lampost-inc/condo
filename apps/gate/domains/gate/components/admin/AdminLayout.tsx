@@ -28,6 +28,7 @@ const SECTIONS: Array<Section> = [
     { key: 'regular-visitors', path: '/admin/regular-visitors', label: terms => terms.regularVisitors },
     { key: 'hosts', path: '/admin/hosts', label: terms => `${terms.hosts} and ${terms.hostLocations.toLowerCase()}` },
     { key: 'logs', path: '/admin/logs', label: () => 'Logs' },
+    { key: 'metrics', path: '/admin/metrics', label: () => 'Pilot numbers' },
 ]
 
 type Props = {

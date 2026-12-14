@@ -55,6 +55,7 @@
     "next-with-less": "catalog:",
     "numeral": "2.0.6",
     "openid-client": "catalog:",
+    "phone": "^3.1.41",
     "qrcode": "^1.5.4",
     "rc-queue-anim": "^1.8.5",
     "react": "catalog:",

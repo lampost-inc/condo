@@ -4,9 +4,10 @@
  * Please, don't remove `AUTOGENERATE MARKER`s
  */
 
+const gql = require('graphql-tag')
+
 const { generateGqlQueries } = require('@open-condo/codegen/generate.gql')
 
-const gql = require('graphql-tag')
 
 const COMMON_FIELDS = 'id dv sender { dv fingerprint } v deletedAt newId createdBy { id name } updatedBy { id name } createdAt updatedAt'
 
@@ -127,6 +128,39 @@ const OFFLINE_SNAPSHOT_QUERY = gql`
     } }
 `
 
+const HOUSEHOLD_INVITE_FIELDS = `{ site { id } hostLocation { id } invitedName invitedPhone relation receivesApprovals status invitedBy { id } expiresAt acceptedAt acceptedHost { id } ${COMMON_FIELDS} }`
+const HouseholdInvite = generateGqlQueries('HouseholdInvite', HOUSEHOLD_INVITE_FIELDS)
+
+const HOUSEHOLD_INVITE_RESULT_FIELDS = '{ id hostLocation { id } invitedName invitedPhone relation receivesApprovals status invitedBy { id } expiresAt acceptedAt acceptedHost { id } }'
+const HOUSEHOLD_MEMBERS_QUERY = gql`
+    query householdMembers ($hostLocationId: ID!) { result: householdMembers(hostLocationId: $hostLocationId) { isManager isMe host { id name phone escalationOrder receivesApprovals user { id } } } }
+`
+const INVITE_HOUSEHOLD_MEMBER_MUTATION = gql`
+    mutation inviteHouseholdMember ($data: InviteHouseholdMemberInput!) { result: inviteHouseholdMember(data: $data) ${HOUSEHOLD_INVITE_RESULT_FIELDS} }
+`
+const REVOKE_HOUSEHOLD_INVITE_MUTATION = gql`
+    mutation revokeHouseholdInvite ($data: RevokeHouseholdInviteInput!) { result: revokeHouseholdInvite(data: $data) ${HOUSEHOLD_INVITE_RESULT_FIELDS} }
+`
+const HOUSEHOLD_HOST_FIELDS = '{ id name escalationOrder receivesApprovals deletedAt hostLocation { id } }'
+const REMOVE_HOUSEHOLD_MEMBER_MUTATION = gql`
+    mutation removeHouseholdMember ($data: RemoveHouseholdMemberInput!) { result: removeHouseholdMember(data: $data) ${HOUSEHOLD_HOST_FIELDS} }
+`
+const UPDATE_HOUSEHOLD_MEMBER_MUTATION = gql`
+    mutation updateHouseholdMember ($data: UpdateHouseholdMemberInput!) { result: updateHouseholdMember(data: $data) ${HOUSEHOLD_HOST_FIELDS} }
+`
+
+const PILOT_METRICS_QUERY = gql`
+    query pilotMetrics ($siteId: ID!, $from: String!, $to: String!) { result: pilotMetrics(siteId: $siteId, from: $from, to: $to) {
+        siteId from to visitsTotal visitsByPurpose visitsByOutcome approvalResponseP50Sec approvalResponseP90Sec
+        decidedWithinTimeoutShare noResponseShare passEntries regularVisitorEntries deliveriesLogged deliveriesCollected
+        hostsTotal hostsSignedIn activeGuardDevices entriesByDay
+    } }
+`
+
+const REGENERATE_COLLECTION_OTP_MUTATION = gql`
+    mutation regenerateCollectionOtp ($data: RegenerateCollectionOtpInput!) { result: regenerateCollectionOtp(data: $data) { id status collectionOtp } }
+`
+
 /* AUTOGENERATE MARKER <CONST> */
 
 module.exports = {
@@ -163,5 +197,13 @@ module.exports = {
     MARK_EXIT_MUTATION,
     INSIDE_NOW_QUERY,
     OFFLINE_SNAPSHOT_QUERY,
+    HouseholdInvite,
+    HOUSEHOLD_MEMBERS_QUERY,
+    INVITE_HOUSEHOLD_MEMBER_MUTATION,
+    REVOKE_HOUSEHOLD_INVITE_MUTATION,
+    REMOVE_HOUSEHOLD_MEMBER_MUTATION,
+    UPDATE_HOUSEHOLD_MEMBER_MUTATION,
+    PILOT_METRICS_QUERY,
+    REGENERATE_COLLECTION_OTP_MUTATION,
 /* AUTOGENERATE MARKER <EXPORTS> */
 }

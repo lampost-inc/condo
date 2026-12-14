@@ -1,9 +1,44 @@
 # Contract 2.1 (additive): household invites, pilot metrics, abuse limits
 
-Status: **spec, agreed by the lead on 14 Dec 2026.** The backend agent implements it in
-`apps/gate`, then regenerates `contracts/schema.graphql` with the derive script and bumps
-`CONTRACT_VERSION` to 2.1. Until then, the mock server, mobile and tests build against
-this file. Names below are final; field order is not.
+Status: **implemented in `apps/gate` (14 Dec 2026)**; `contracts/schema.graphql` is regenerated
+from the server and carries `CONTRACT_VERSION = 2.1`. The spec below is unchanged; where the
+server differs, the "As implemented" list says how. The schema file is the source of truth.
+
+## As implemented (differences and details)
+
+1. **Enum names follow Keystone's Select fields:** `HouseholdRelationType` is
+   `HouseholdInviteRelationType`, and `HouseholdInviteStatusType` is as specified.
+   `InviteHouseholdMemberInput.relation` uses `HouseholdInviteRelationType`.
+2. **`allHouseholdInvites`** is Keystone's list query: `(where, search, sortBy, orderBy, first, skip)`.
+   The contract keeps `where` fields `id`, `id_in`, `hostLocation`, `status`, `status_in`, `invitedPhone`.
+   Guards get an access error on it; hosts see only their own locations' invites.
+3. **`invitedBy`** is null when a site admin sends the invite. `Host.deletedAt` is now in the
+   contract (removeHouseholdMember returns the removed host with it set).
+4. **Removal:** a removed member who has no other flat or department has no rights left, so
+   their list queries return an access error rather than an empty list. Pushes stop at once
+   (recipients are read from live Host rows).
+5. **Development sign-in:** `demo-resident-<n>` with no seeded host is accepted when a pending
+   invite exists for the demo phone `+9199000` followed by n padded to 5 digits (e.g. n = 42 →
+   `+919900000042`), so the invite flow can be tried without Condo. Same production guard as before.
+6. **Pilot metrics:** "visits" are visitor requests from the guard; entries through a guest
+   pass are not visits (they are `passEntries`). `hostsSignedIn` counts hosts whose user's
+   **latest** sign-in (`User.lastSignInAt`, set by both sign-in mutations) falls in the period.
+7. **Abuse limits:** error `extensions.code = TOO_MANY_REQUESTS`, `extensions.type =
+   GATE_TOO_MANY_REQUESTS`, `extensions.retryAfterSec`. The 5th wrong guard PIN itself returns
+   TOO_MANY_REQUESTS; a right PIN resets the count. After the 5th wrong parcel code the code is
+   cleared and `collectDelivery` returns TOO_MANY_REQUESTS (`retryAfterSec: null`) until a host
+   calls `regenerateCollectionOtp`, which returns the Delivery with the new `collectionOtp`
+   (hosts only; anyone else gets NOT_FOUND). verifyPass, check-in and check-out share one
+   not-found budget per guard phone.
+8. **Retention** also clears the same fields in the `*HistoryRecord` tables and deletes the
+   photo files. `Visit.visitorName` is kept (the spec lists only photo and phone). Runs in the
+   existing daily task (`expirePassesTask`, 03:15 UTC), which also marks stale invites expired.
+9. **Photos (added at the lead's request):** `File.publicUrl` of Visit, Delivery and
+   RegularVisitor photos is `<SERVER_URL>/api/gate-files/<filename>`. That route needs a signed-in
+   caller (session cookie or `Authorization: Bearer <gate token>`; React Native `<Image>` can send
+   the header) who can read the owning record under the normal list rules; others get 404,
+   signed-out requests 403. Local storage is streamed; S3 gets a redirect to the adapter's URL.
+   Storage folders must no longer be served directly.
 
 ## 1. Household members (P0 resident screen 10)
 

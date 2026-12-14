@@ -5,17 +5,20 @@ const uniq = require('lodash/uniq')
 
 const { GQLCustomSchema, find, getById } = require('@open-condo/keystone/schema')
 
-const { DELIVERY_STATUS, ENTRY_KIND, EVENT_TYPE, PUSH_KIND, DV_SENDER, VISIT_STATUS } = require('@gate/domains/gate/constants')
-const integrations = require('@gate/domains/gate/utils/integrations')
+const { DELIVERY_STATUS, ENTRY_KIND, EVENT_TYPE, PUSH_KIND, DV_SENDER, VISIT_STATUS, RATE_LIMITS } = require('@gate/domains/gate/constants')
 const { generateOtp } = require('@gate/domains/gate/utils/codes')
+const integrations = require('@gate/domains/gate/utils/integrations')
+const { hit, resetLimit, tooManyRequests } = require('@gate/domains/gate/utils/rateLimit')
 const {
-    gateError, notFound, forbidden, unauthenticated, invalid, getLive, requireGateOperator, deliveryEventData, utils, ERROR_TYPES,
+    gateError, notFound, unauthenticated, invalid, getLive, requireGateOperator, deliveryEventData, utils, ERROR_TYPES,
 } = require('@gate/domains/gate/utils/serverSchema/gate')
 const { getUserScope } = require('@gate/domains/gate/utils/serverSchema/scope')
 const { pushText } = require('@gate/domains/gate/utils/terms')
 
 const LOG_OP = { mutation: 'logDelivery' }
 const COLLECT_OP = { mutation: 'collectDelivery' }
+const REGENERATE_OP = { mutation: 'regenerateCollectionOtp' }
+const OTP_FAILURES = 'collection-otp'
 
 async function publishDelivery (site, delivery) {
     // contracts/events.md: staff get the event without the collection code, the location's hosts with it
@@ -45,6 +48,7 @@ const DeliveryService = new GQLCustomSchema('DeliveryService', {
     types: [
         { access: true, type: 'input LogDeliveryInput { gateId: ID!, hostLocationId: ID!, courier: String, note: String, photo: Upload, visitId: ID, clientRequestId: String }' },
         { access: true, type: 'input CollectDeliveryInput { deliveryId: ID!, otp: String! }' },
+        { access: true, type: 'input RegenerateCollectionOtpInput { deliveryId: ID! }' },
     ],
     mutations: [
         {
@@ -106,9 +110,17 @@ const DeliveryService = new GQLCustomSchema('DeliveryService', {
                 if (delivery.status !== DELIVERY_STATUS.AT_GATE) {
                     throw gateError(context, { ...COLLECT_OP, type: ERROR_TYPES.ALREADY_CLOSED, message: `This delivery is already ${delivery.status}` })
                 }
+                // after 5 wrong codes the code is void: the host asks for a new one (regenerateCollectionOtp)
+                if (!delivery.collectionOtp) throw tooManyRequests(context, COLLECT_OP, null)
                 if (String(data.otp || '').trim() !== delivery.collectionOtp) {
+                    const { count } = await hit(OTP_FAILURES, delivery.id, RATE_LIMITS.COLLECTION_OTP_FAILURES)
+                    if (count >= RATE_LIMITS.COLLECTION_OTP_FAILURES.max) {
+                        await utils().Delivery.update(context, delivery.id, { ...DV_SENDER, collectionOtp: null })
+                        throw tooManyRequests(context, COLLECT_OP, null)
+                    }
                     throw gateError(context, { ...COLLECT_OP, type: ERROR_TYPES.WRONG_OTP, message: 'Wrong collection code', variable: ['data', 'otp'] })
                 }
+                await resetLimit(OTP_FAILURES, delivery.id)
                 await utils().Delivery.update(context, delivery.id, {
                     ...DV_SENDER, status: DELIVERY_STATUS.COLLECTED, collectedAt: new Date().toISOString(),
                 })
@@ -117,6 +129,30 @@ const DeliveryService = new GQLCustomSchema('DeliveryService', {
                 await pushHosts(site, collected, PUSH_KIND.DELIVERY_COLLECTED, { hostLocation: location && location.name })
                 await publishDelivery(site, collected)
                 return collected
+            },
+        },
+        {
+            access: true,
+            schema: 'regenerateCollectionOtp(data: RegenerateCollectionOtpInput!): Delivery!',
+            doc: { summary: 'A host of the parcel\'s flat/department gets a new collection code (e.g. after 5 wrong codes voided the old one)' },
+            resolver: async (parent, { data }, context) => {
+                const user = context.authedItem
+                if (!user) throw unauthenticated(context, REGENERATE_OP)
+                const delivery = await getLive('Delivery', data.deliveryId)
+                if (!delivery) throw notFound(context, REGENERATE_OP, 'Delivery', ['data', 'deliveryId'])
+                const hosts = await find('Host', { user: { id: user.id }, hostLocation: { id: delivery.hostLocation }, deletedAt: null })
+                // only the parcel's hosts; to anyone else it doesn't exist
+                if (!hosts.length) throw notFound(context, REGENERATE_OP, 'Delivery', ['data', 'deliveryId'])
+                if (delivery.status !== DELIVERY_STATUS.AT_GATE) {
+                    throw gateError(context, { ...REGENERATE_OP, type: ERROR_TYPES.ALREADY_CLOSED, message: `This delivery is already ${delivery.status}` })
+                }
+                await utils().Delivery.update(context, delivery.id, { ...DV_SENDER, collectionOtp: generateOtp() })
+                await resetLimit(OTP_FAILURES, delivery.id)
+                const updated = await getById('Delivery', delivery.id)
+                const gateRow = await getById('Gate', updated.gate)
+                const site = await getById('Site', gateRow.site)
+                await publishDelivery(site, updated)
+                return updated
             },
         },
     ],

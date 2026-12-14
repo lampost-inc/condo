@@ -11,6 +11,7 @@ const { GQLCustomSchema, find, getById } = require('@open-condo/keystone/schema'
 
 const { CHECK_IN_REASON, ENTRY_KIND, EVENT_TYPE, PUSH_KIND, DV_SENDER } = require('@gate/domains/gate/constants')
 const integrations = require('@gate/domains/gate/utils/integrations')
+const { assertGuardCodeBudget, recordGuardCodeMiss } = require('@gate/domains/gate/utils/rateLimit')
 const {
     notFound, forbidden, unauthenticated, invalid, getLive, requireGateOperator, createEntry, closeEntry, utils, localClock,
 } = require('@gate/domains/gate/utils/serverSchema/gate')
@@ -94,9 +95,13 @@ const RegularVisitorService = new GQLCustomSchema('RegularVisitorService', {
             schema: 'checkInRegularVisitor(data: RegularVisitorCodeInput!): CheckInResult!',
             doc: { summary: 'Guard checks in a regular visitor by code or QR; linked hosts with alerts on get a push' },
             resolver: async (parent, { data }, context) => {
-                const { gate, site } = await requireGateOperator(context, data.gateId, IN_OP)
+                const { gate, site, device } = await requireGateOperator(context, data.gateId, IN_OP)
+                await assertGuardCodeBudget(context, IN_OP, device)
                 const rv = await findRegularVisitor(context, site, data, IN_OP)
-                if (!rv) return { ok: false, reason: CHECK_IN_REASON.NOT_FOUND, attendance: null, regularVisitor: null }
+                if (!rv) {
+                    await recordGuardCodeMiss(context, IN_OP, device)
+                    return { ok: false, reason: CHECK_IN_REASON.NOT_FOUND, attendance: null, regularVisitor: null }
+                }
                 if (!rv.isActive) return { ok: false, reason: CHECK_IN_REASON.INACTIVE, attendance: null, regularVisitor: rv }
                 if (rv.permitExpiresOn) {
                     const today = localClock(new Date(), site.timezone).date
@@ -141,9 +146,13 @@ const RegularVisitorService = new GQLCustomSchema('RegularVisitorService', {
             schema: 'checkOutRegularVisitor(data: RegularVisitorCodeInput!): CheckInResult!',
             doc: { summary: 'Guard checks out a regular visitor; closes the day\'s attendance and the inside-list row' },
             resolver: async (parent, { data }, context) => {
-                const { gate, site } = await requireGateOperator(context, data.gateId, OUT_OP)
+                const { gate, site, device } = await requireGateOperator(context, data.gateId, OUT_OP)
+                await assertGuardCodeBudget(context, OUT_OP, device)
                 const rv = await findRegularVisitor(context, site, data, OUT_OP)
-                if (!rv) return { ok: false, reason: CHECK_IN_REASON.NOT_FOUND, attendance: null, regularVisitor: null }
+                if (!rv) {
+                    await recordGuardCodeMiss(context, OUT_OP, device)
+                    return { ok: false, reason: CHECK_IN_REASON.NOT_FOUND, attendance: null, regularVisitor: null }
+                }
                 const [open] = await find('Attendance', { regularVisitor: { id: rv.id }, outAt: null, deletedAt: null })
                 if (!open) return { ok: Boolean(data.clientRequestId), reason: data.clientRequestId ? null : CHECK_IN_REASON.NOT_INSIDE, attendance: null, regularVisitor: rv }
 
