@@ -37,14 +37,20 @@ function translateQuery (query, ids) {
     return query.replace(/"([A-Za-z0-9-]+)"/g, (m, id) => (ids.toReal[id] ? `"${ids.toReal[id]}"` : m))
 }
 
-export async function startServer ({ seed = 'society', autoApproveMs = 0 } = {}) {
+/*
+ * Contract 2.1 limits sign-ins to 20 a minute per IP, and every test signs in from 127.0.0.1, so the
+ * in-process mock raises only that limit unless a test asks for the contract's own limits
+ * (strictLimits). A real server under test needs the same allowance (see the Gate README).
+ */
+export async function startServer ({ seed = 'society', autoApproveMs = 0, strictLimits = false } = {}) {
     if (external) {
         const url = seed === 'factory' && process.env.GATE_FACTORY_URL ? baseOf(process.env.GATE_FACTORY_URL) : external
         urlIds.set(url, idMaps[seed === 'factory' ? 'factory' : 'society'])
         return { url, external: true, close: async () => {} }
     }
     const { startMockServer } = await import('../../contracts/mock-server/src/server.js')
-    const s = await startMockServer({ port: 0, seed, autoApproveMs, quiet: true })
+    const limits = strictLimits ? undefined : { authPerWindow: 100000 }
+    const s = await startMockServer({ port: 0, seed, autoApproveMs, quiet: true, limits })
     return { url: s.url, external: false, close: s.close }
 }
 

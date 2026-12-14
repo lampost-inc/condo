@@ -62,6 +62,7 @@ export function makeResolvers (store, baseUrl) {
     R.pass = { hostLocation: { map: store.hostLocations, relations: R.hostLocation }, issuedBy: { map: store.hosts } }
     R.attendance = { regularVisitor: { map: store.regularVisitors, relations: R.regularVisitor }, gate: { map: store.gates, relations: R.gate } }
     R.delivery = { hostLocation: { map: store.hostLocations, relations: R.hostLocation }, gate: { map: store.gates, relations: R.gate }, visit: { map: store.visits } }
+    R.householdInvite = { hostLocation: { map: store.hostLocations, relations: R.hostLocation } }
     R.entryLog = { gate: { map: store.gates, relations: R.gate }, hostLocation: { map: store.hostLocations, relations: R.hostLocation }, exitGate: { map: store.gates, relations: R.gate } }
 
     const list = (rows, relations, { where, search, sortBy: order, first, skip } = {}, fallbackOrder) => {
@@ -133,6 +134,13 @@ export function makeResolvers (store, baseUrl) {
             hostLocation: (e) => loc(e, 'hostLocationId'),
             exitGate: (e) => gate(e, 'exitGateId'),
         },
+        HouseholdInvite: {
+            hostLocation: (i) => loc(i, 'hostLocationId'),
+            invitedBy: (i) => (i.invitedById ? (store.hosts.get(i.invitedById) || store.removedHosts.get(i.invitedById)) : null),
+            status: (i) => store.refreshInvite(i).status,
+        },
+        HouseholdMember: {},
+        PilotMetrics: {},
         OfflineSnapshot: {},
         AttendanceMonth: {},
         Me: {},
@@ -203,11 +211,16 @@ export function makeResolvers (store, baseUrl) {
             })),
 
             offlineSnapshot: (_, args, ctx) => store.offlineSnapshot(ctx, args),
+
+            // contract 2.1
+            householdMembers: (_, args, ctx) => store.householdMembers(ctx, args),
+            allHouseholdInvites: (_, args, ctx) => list(store.householdInvitesFor(ctx), R.householdInvite, args, 'createdAt_DESC'),
+            pilotMetrics: (_, args, ctx) => store.pilotMetrics(ctx, args),
         },
 
         Mutation: {
-            authenticateWithCondoToken: (_, { data }) => {
-                const { token, session } = store.authenticateWithCondoToken(data)
+            authenticateWithCondoToken: (_, { data }, ctx) => {
+                const { token, session } = store.authenticateWithCondoToken(data, ctx.ip)
                 return { token, me: meOf(store, session) }
             },
             guardDutyLogin: (_, { data }) => {
@@ -262,6 +275,13 @@ export function makeResolvers (store, baseUrl) {
                 return asKeystone(() => store.updateRegularVisitor(ctx, id, input))
             },
             collectDelivery: (_, { data }, ctx) => store.collectDelivery(ctx, data),
+
+            // contract 2.1
+            inviteHouseholdMember: (_, { data }, ctx) => store.inviteHouseholdMember(ctx, data),
+            revokeHouseholdInvite: (_, { data }, ctx) => store.revokeHouseholdInvite(ctx, data),
+            removeHouseholdMember: (_, { data }, ctx) => store.removeHouseholdMember(ctx, data),
+            updateHouseholdMember: (_, { data }, ctx) => store.updateHouseholdMember(ctx, data),
+            regenerateCollectionOtp: (_, { data }, ctx) => store.regenerateCollectionOtp(ctx, data),
         },
     }
 }

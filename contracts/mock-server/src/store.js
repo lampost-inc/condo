@@ -29,11 +29,42 @@ const ERRORS = {
     ALREADY_EXITED: ['BAD_USER_INPUT', 'GATE_ALREADY_CLOSED'],
     DELIVERY_NOT_AT_GATE: ['BAD_USER_INPUT', 'GATE_ALREADY_CLOSED'],
     WRONG_OTP: ['BAD_USER_INPUT', 'DELIVERY_WRONG_OTP'],
+    LAST_MANAGER: ['BAD_USER_INPUT', 'HOUSEHOLD_LAST_MANAGER'],
+    INVITE_NOT_PENDING: ['BAD_USER_INPUT', 'GATE_ALREADY_CLOSED'],
 }
 export const fail = (kind, message) => {
     const [code, type] = ERRORS[kind] || [kind, null]
     throw new GraphQLError(message, { extensions: type ? { code, type } : { code } })
 }
+/** Contract 2.1 abuse limits: extensions.code TOO_MANY_REQUESTS with retryAfterSec. */
+export const tooMany = (retryAfterSec, message = 'Too many attempts') => {
+    const extensions = { code: 'TOO_MANY_REQUESTS' }
+    if (retryAfterSec !== null && retryAfterSec !== undefined) extensions.retryAfterSec = Math.max(1, Math.ceil(retryAfterSec))
+    throw new GraphQLError(message, { extensions })
+}
+
+/** Contract 2.1 limits (CHANGES-2.1.md, "Abuse limits"). Tests and demos may override them. */
+export const DEFAULT_LIMITS = {
+    guardLoginFailures: 5, guardLoginWindowSec: 15 * 60,
+    collectionOtpWrong: 5,
+    guardNotFound: 30, guardNotFoundWindowSec: 10 * 60,
+    authPerWindow: 20, authWindowSec: 60,
+    invitesPerDay: 20,
+}
+
+const INVITE_TTL_MS = 7 * 24 * 3600 * 1000
+
+/** Any common Indian phone spelling to E.164 (+91 by default, as the site's region). */
+export function normalisePhone (raw) {
+    const digits = String(raw || '').replace(/[\s()-]/g, '')
+    if (/^\+\d{8,15}$/.test(digits)) return digits
+    if (/^\d{10}$/.test(digits)) return `+91${digits}`
+    if (/^0\d{10}$/.test(digits)) return `+91${digits.slice(1)}`
+    if (/^91\d{10}$/.test(digits)) return `+${digits}`
+    if (/^00\d{8,15}$/.test(digits)) return `+${digits.slice(2)}`
+    return null
+}
+
 /** What Keystone's generated lists answer when access rules hide or refuse a record. */
 export const accessDenied = () => {
     throw new GraphQLError('You do not have access to this resource', { extensions: { code: 'INTERNAL_SERVER_ERROR', name: 'AccessDeniedError' } })
@@ -66,7 +97,8 @@ export function localParts (date, timeZone) {
 }
 
 export class Store {
-    constructor ({ preset = 'society', autoApproveMs = 0, escalationTimeoutSec, guardPin = '1234', bus, push } = {}) {
+    constructor ({ preset = 'society', autoApproveMs = 0, escalationTimeoutSec, guardPin = '1234', bus, push, limits } = {}) {
+        this.limits = { ...DEFAULT_LIMITS, ...(limits || {}) }
         this.preset = preset
         this.autoApproveMs = Number(autoApproveMs) || 0
         this.escalationTimeoutSec = escalationTimeoutSec ? Number(escalationTimeoutSec) : null
@@ -98,6 +130,32 @@ export class Store {
         this.sessions = new Map()
         this.pushLog = []
         this.idempotent = new Map() // clientRequestId -> result
+        // contract 2.1
+        this.condoUsers = new Map()
+        for (const h of seed.hosts) if (h.condoUserId) this.condoUsers.set(h.condoUserId, { condoUserId: h.condoUserId, name: h.name, phone: h.phone })
+        for (const u of seed.condoUsers || []) this.condoUsers.set(u.condoUserId, { ...u })
+        this.invites = new Map()
+        this.removedHosts = new Map()
+        this.signIns = [] // { condoUserId, at }
+        this.otpWrong = new Map() // deliveryId -> wrong attempts since the code was issued
+        this.resetLimits()
+    }
+
+    resetLimits () { this.hits = new Map() }
+
+    /** Timestamps of `key` inside the window (oldest first), pruned. */
+    windowHits (key, windowSec, now = Date.now()) {
+        const list = (this.hits.get(key) || []).filter(t => t > now - windowSec * 1000)
+        this.hits.set(key, list)
+        return list
+    }
+
+    hit (key) { this.windowHits(key, 24 * 3600).push(Date.now()) }
+
+    /** Refuse when `limit` hits already sit in the window; retryAfterSec is when the oldest that matters drops out. */
+    checkLimit (key, limit, windowSec, message) {
+        const list = this.windowHits(key, windowSec)
+        if (list.length >= limit) tooMany((list[list.length - limit] + windowSec * 1000 - Date.now()) / 1000, message)
     }
 
     // ------------------------------------------------------------ helpers
@@ -159,15 +217,20 @@ export class Store {
         return this.hosts.get(hostId)
     }
 
-    authenticateWithCondoToken ({ condoToken }) {
+    authenticateWithCondoToken ({ condoToken }, ip = 'local') {
+        const L = this.limits
+        this.checkLimit(`auth:${ip}`, L.authPerWindow, L.authWindowSec, 'Too many sign-in attempts')
+        this.hit(`auth:${ip}`)
         let condoUserId = null
         let role = 'host'
         const m = /^demo-resident-(\d+)/.exec(condoToken || '')
         if (m) condoUserId = `condo-user-${m[1]}`
         else if ((condoToken || '').startsWith('demo-admin')) role = 'site_admin'
         else fail('WRONG_CREDENTIALS', 'Condo token is not valid (the mock accepts demo-resident-<n> or demo-admin)')
+        if (condoUserId) this.acceptInvites(condoUserId)
         const hostIds = condoUserId ? this.hostIdsForUser(condoUserId) : []
         if (role === 'host' && hostIds.length === 0) fail('WRONG_CREDENTIALS', 'Condo token is not valid')
+        if (condoUserId) this.signIns.push({ condoUserId, at: nowIso() })
         const siteId = hostIds.length ? this.hosts.get(hostIds[0]).siteId : [...this.sites.keys()][0]
         const token = `tok-${role}-${randomBytes(12).toString('hex')}`
         const session = { token, role, condoUserId, hostIds, siteId, guardDeviceId: null, name: hostIds.length ? this.hosts.get(hostIds[0]).name : 'Site admin' }
@@ -177,7 +240,14 @@ export class Store {
 
     guardDutyLogin ({ gateId, deviceId, pin, guardName }) {
         const gate = this.get(this.gates, gateId, 'Gate')
-        if (pin !== this.guardPin) fail('WRONG_CREDENTIALS', 'Wrong PIN')
+        const key = `pin:${gateId}:${deviceId}`
+        const L = this.limits
+        this.checkLimit(key, L.guardLoginFailures, L.guardLoginWindowSec, 'Too many wrong PINs on this phone')
+        if (pin !== this.guardPin) {
+            this.hit(key)
+            fail('WRONG_CREDENTIALS', 'Wrong PIN')
+        }
+        this.hits.delete(key)
         let device = [...this.guardDevices.values()].find(d => d.deviceId === deviceId)
         if (!device) {
             device = { id: newId('gd'), gateId, deviceId, label: null, onDutyGuardName: guardName, lastSeenAt: nowIso() }
@@ -446,7 +516,7 @@ export class Store {
     verifyPass (ctx, input) {
         const s = this.requireGuard(ctx)
         if (!!input.code === !!input.qrToken) fail('BAD_USER_INPUT', 'Give exactly one of code or qrToken')
-        return this.remember(input.clientRequestId && `pass:${input.clientRequestId}`, () => {
+        return this.remember(input.clientRequestId && `pass:${input.clientRequestId}`, () => this.countNotFound(s, () => {
             const gate = this.guardGate(s, input.gateId)
             const all = [...this.passes.values()]
             let pass
@@ -466,7 +536,17 @@ export class Store {
             this.push([pass.issuedById], 'visitor_arrived', `${pass.visitorName} has arrived`,
                 `Entered at ${gate.name} with your pass.`, { entryLogId: entryLog.id })
             return { ok: true, reason: null, pass, entryLog }
-        })
+        }))
+    }
+
+    /** Contract 2.1: a guard device gets guardNotFound not-found answers per window, then is refused. */
+    countNotFound (s, fn) {
+        const key = `nf:${s.guardDeviceId || s.token}`
+        const L = this.limits
+        this.checkLimit(key, L.guardNotFound, L.guardNotFoundWindowSec, 'Too many unknown codes from this phone')
+        const result = fn()
+        if (result?.reason === 'not_found') this.hit(key)
+        return result
     }
 
     // ------------------------------------------------------------ regular visitors
@@ -480,7 +560,7 @@ export class Store {
 
     checkInRegularVisitor (ctx, input) {
         const s = this.requireGuard(ctx)
-        return this.remember(input.clientRequestId && `rvin:${input.clientRequestId}`, () => {
+        return this.remember(input.clientRequestId && `rvin:${input.clientRequestId}`, () => this.countNotFound(s, () => {
             const gate = this.guardGate(s, input.gateId)
             const rv = this.findRegular(gate.siteId, input)
             if (!rv) return { ok: false, reason: 'not_found', attendance: null, regularVisitor: null }
@@ -498,12 +578,12 @@ export class Store {
                 this.push(hostIds, 'regular_visitor_entry', `${rv.name} has arrived`, `Checked in at ${gate.name}.`, { entryLogId: entry.id })
             }
             return { ok: true, reason: null, attendance: att, regularVisitor: rv }
-        })
+        }))
     }
 
     checkOutRegularVisitor (ctx, input) {
         const s = this.requireGuard(ctx)
-        return this.remember(input.clientRequestId && `rvout:${input.clientRequestId}`, () => {
+        return this.remember(input.clientRequestId && `rvout:${input.clientRequestId}`, () => this.countNotFound(s, () => {
             const gate = this.guardGate(s, input.gateId)
             const rv = this.findRegular(gate.siteId, input)
             if (!rv) return { ok: false, reason: 'not_found', attendance: null, regularVisitor: null }
@@ -518,7 +598,7 @@ export class Store {
             }
             this.emit(gate.siteId, 'attendance.updated', { ...att, regularVisitor: { id: rv.id, name: rv.name } }, { hostLocationIds: rv.hostLocationIds })
             return { ok: true, reason: null, attendance: att, regularVisitor: rv }
-        })
+        }))
     }
 
     createRegularVisitor (ctx, input) {
@@ -600,7 +680,14 @@ export class Store {
         const d = this.get(this.deliveries, deliveryId, 'Delivery')
         if (!this.canSeeLocation(s, d.hostLocationId)) fail('NOT_FOUND', `Delivery ${deliveryId} not found`)
         if (d.status !== 'at_gate') fail('DELIVERY_NOT_AT_GATE', `Delivery is ${d.status}`)
-        if (String(otp) !== d.collectionOtp) fail('WRONG_OTP', 'Collection code does not match')
+        // contract 2.1: after collectionOtpWrong wrong codes the code is dead until the host regenerates it
+        if (d.collectionOtp === null) tooMany(null, 'The collection code was blocked after too many wrong tries. Ask the resident for a new one.')
+        if (String(otp) !== d.collectionOtp) {
+            const wrong = (this.otpWrong.get(d.id) || 0) + 1
+            this.otpWrong.set(d.id, wrong)
+            if (wrong >= this.limits.collectionOtpWrong) d.collectionOtp = null
+            fail('WRONG_OTP', 'Collection code does not match')
+        }
         d.status = 'collected'
         d.collectedAt = nowIso()
         const siteId = this.gates.get(d.gateId).siteId
@@ -659,5 +746,232 @@ export class Store {
         const escalated = [...this.visits.values()].some(v => v.hostLocationId === hostLocationId
             && ((v.status === 'pending' && v.escalationLevel > 1) || (v.status === 'no_response' && new Date(v.updatedAt).getTime() >= recent)))
         return hosts.map(h => ({ ...h, phone: escalated ? h.phone : null }))
+    }
+    // ------------------------------------------------------------ household (contract 2.1)
+
+    isManager (host) { return host?.escalationOrder === 1 }
+
+    managersOf (hostLocationId) { return this.hostsOfLocation(hostLocationId).filter(h => this.isManager(h)) }
+
+    /** Manager of the location, or a site admin of its site; anyone else gets Keystone's access error. */
+    requireManager (ctx, hostLocationId) {
+        const s = this.requireSession(ctx)
+        const loc = this.hostLocations.get(hostLocationId)
+        if (!loc || loc.siteId !== s.siteId) accessDenied()
+        if (s.role === 'site_admin') return { s, host: null, loc }
+        if (s.role !== 'host') accessDenied()
+        const host = s.hostIds.map(id => this.hosts.get(id)).find(h => h?.hostLocationId === hostLocationId)
+        if (!host || !this.isManager(host)) accessDenied()
+        return { s, host, loc }
+    }
+
+    refreshInvite (inv) {
+        if (inv.status === 'pending' && new Date(inv.expiresAt) <= new Date()) inv.status = 'expired'
+        return inv
+    }
+
+    householdMembers (ctx, { hostLocationId }) {
+        const s = this.requireSession(ctx)
+        if (s.role === 'guard') accessDenied()
+        if (!this.canSeeLocation(s, hostLocationId)) accessDenied()
+        const mine = new Set(s.hostIds)
+        return this.hostsOfLocation(hostLocationId)
+            .sort((a, b) => a.escalationOrder - b.escalationOrder || a.name.localeCompare(b.name))
+            .map(h => ({ host: h, isManager: this.isManager(h), isMe: mine.has(h.id) }))
+    }
+
+    householdInvitesFor (ctx) {
+        const s = this.requireSession(ctx)
+        if (s.role === 'guard') accessDenied()
+        const locs = this.visibleLocationIds(s)
+        return [...this.invites.values()].map(i => this.refreshInvite(i)).filter(i => locs.has(i.hostLocationId))
+    }
+
+    inviteHouseholdMember (ctx, input) {
+        const { s, host, loc } = this.requireManager(ctx, input.hostLocationId)
+        const L = this.limits
+        const who = `invite:${s.condoUserId || s.token}`
+        this.checkLimit(who, L.invitesPerDay, 24 * 3600, 'Too many invitations today')
+        const phone = normalisePhone(input.phone)
+        if (!phone) fail('BAD_USER_INPUT', 'Phone number is not valid')
+        if (!input.name?.trim()) fail('BAD_USER_INPUT', 'name is required')
+        if (this.hostsOfLocation(loc.id).some(h => h.phone === phone)) fail('BAD_USER_INPUT', 'This phone is already a member here')
+        this.hit(who)
+        const existing = [...this.invites.values()].map(i => this.refreshInvite(i))
+            .find(i => i.hostLocationId === loc.id && i.invitedPhone === phone && i.status === 'pending')
+        if (existing) {
+            existing.expiresAt = new Date(Date.now() + INVITE_TTL_MS).toISOString()
+            return existing
+        }
+        const inv = {
+            id: newId('invite'), hostLocationId: loc.id, invitedName: input.name.trim(), invitedPhone: phone,
+            relation: input.relation, receivesApprovals: input.receivesApprovals ?? true, status: 'pending',
+            invitedById: host?.id || null, expiresAt: new Date(Date.now() + INVITE_TTL_MS).toISOString(),
+            acceptedAt: null, createdAt: nowIso(),
+        }
+        this.invites.set(inv.id, inv)
+        return inv
+    }
+
+    revokeHouseholdInvite (ctx, { inviteId }) {
+        const inv = this.invites.get(inviteId)
+        if (!inv) accessDenied()
+        this.requireManager(ctx, inv.hostLocationId)
+        this.refreshInvite(inv)
+        if (inv.status !== 'pending') fail('INVITE_NOT_PENDING', `Invite is already ${inv.status}`)
+        inv.status = 'revoked'
+        return inv
+    }
+
+    /** At sign-in: every pending, unexpired invite for this Condo user's phone becomes a Host. */
+    acceptInvites (condoUserId) {
+        const user = this.condoUsers.get(condoUserId)
+        if (!user?.phone) return
+        for (const inv of this.invites.values()) {
+            this.refreshInvite(inv)
+            if (inv.status !== 'pending' || inv.invitedPhone !== user.phone) continue
+            const loc = this.hostLocations.get(inv.hostLocationId)
+            const already = this.hostsOfLocation(loc.id).find(h => h.condoUserId === condoUserId)
+            if (!already) {
+                const order = Math.max(0, ...this.hostsOfLocation(loc.id).map(h => h.escalationOrder)) + 1
+                const host = {
+                    id: newId('host'), siteId: loc.siteId, hostLocationId: loc.id, name: user.name || inv.invitedName,
+                    phone: user.phone, condoUserId, escalationOrder: order, receivesApprovals: inv.receivesApprovals,
+                    isLocationHead: false,
+                }
+                this.hosts.set(host.id, host)
+            }
+            inv.status = 'accepted'
+            inv.acceptedAt = nowIso()
+        }
+    }
+
+    removeHouseholdMember (ctx, { hostId }) {
+        const target = this.hosts.get(hostId)
+        if (!target) accessDenied()
+        this.requireManager(ctx, target.hostLocationId)
+        if (this.isManager(target) && this.managersOf(target.hostLocationId).length === 1) fail('LAST_MANAGER', 'A flat needs at least one manager')
+        this.hosts.delete(hostId)
+        const removed = { ...target, deletedAt: nowIso() }
+        this.removedHosts.set(hostId, removed)
+        return removed
+    }
+
+    updateHouseholdMember (ctx, { hostId, receivesApprovals, escalationOrder }) {
+        const target = this.hosts.get(hostId)
+        if (!target) accessDenied()
+        this.requireManager(ctx, target.hostLocationId)
+        if (escalationOrder !== undefined && escalationOrder !== null) {
+            if (!Number.isInteger(escalationOrder) || escalationOrder < 1) fail('BAD_USER_INPUT', 'escalationOrder must be 1 or more')
+            if (escalationOrder !== 1 && this.isManager(target) && this.managersOf(target.hostLocationId).length === 1) {
+                fail('LAST_MANAGER', 'A flat needs at least one manager')
+            }
+            target.escalationOrder = escalationOrder
+        }
+        if (receivesApprovals !== undefined && receivesApprovals !== null) target.receivesApprovals = receivesApprovals
+        return target
+    }
+
+    // ------------------------------------------------------------ deliveries (contract 2.1)
+
+    regenerateCollectionOtp (ctx, { deliveryId }) {
+        const s = this.requireSession(ctx)
+        if (s.role === 'guard') accessDenied()
+        const d = this.deliveries.get(deliveryId)
+        if (!d || !this.canSeeLocation(s, d.hostLocationId)) accessDenied()
+        if (d.status !== 'at_gate') fail('DELIVERY_NOT_AT_GATE', `Delivery is ${d.status}`)
+        let otp
+        do otp = String(randomInt(0, 1000000)).padStart(6, '0'); while (otp === d.collectionOtp)
+        d.collectionOtp = otp
+        this.otpWrong.delete(d.id)
+        this.emit(this.gates.get(d.gateId).siteId, 'delivery.updated', d, { hostLocationIds: [d.hostLocationId] })
+        return d
+    }
+
+    // ------------------------------------------------------------ pilot metrics (contract 2.1)
+
+    pilotMetrics (ctx, { siteId, from, to }) {
+        const s = this.requireSession(ctx)
+        if (s.role !== 'site_admin' || s.siteId !== siteId) accessDenied()
+        const site = this.get(this.sites, siteId, 'Site')
+        const a = new Date(from)
+        const b = new Date(to)
+        if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || !(b > a)) fail('BAD_USER_INPUT', 'from and to must be ISO times with to after from')
+        if (b - a > 366 * 24 * 3600 * 1000) fail('BAD_USER_INPUT', 'The period can be at most 366 days')
+        const inRange = (iso) => iso && new Date(iso) >= a && new Date(iso) < b
+        const atSite = (gateId) => this.gates.get(gateId)?.siteId === siteId
+        const visits = [...this.visits.values()].filter(v => atSite(v.gateId) && inRange(v.createdAt))
+        const count = (rows, key, keys) => Object.fromEntries(keys.map(k => [k, rows.filter(r => r[key] === k).length]))
+        const decided = visits.filter(v => ['approved', 'denied', 'leave_at_gate'].includes(v.status) && v.decidedAt)
+        const closed = visits.filter(v => v.status !== 'pending')
+        const secs = decided.map(v => (new Date(v.decidedAt) - new Date(v.createdAt)) / 1000).sort((x, y) => x - y)
+        const pct = (q) => {
+            if (!secs.length) return null
+            const i = (secs.length - 1) * q
+            const lo = Math.floor(i)
+            return secs[lo] + (secs[Math.ceil(i)] - secs[lo]) * (i - lo)
+        }
+        const entries = [...this.entryLogs.values()].filter(e => atSite(e.gateId) && inRange(e.inAt))
+        const deliveries = [...this.deliveries.values()].filter(d => atSite(d.gateId))
+        const hosts = [...this.hosts.values()].filter(h => h.siteId === siteId)
+        const signedIn = new Set(this.signIns.filter(x => inRange(x.at)).map(x => x.condoUserId))
+        const devices = [...this.guardDevices.values()].filter(d => atSite(d.gateId) && inRange(d.lastSeenAt))
+        const day = (iso) => localParts(new Date(iso), site.timezone).date
+        const days = new Map()
+        const bump = (iso, k) => {
+            const d = day(iso)
+            const row = days.get(d) || { date: d, visits: 0, passes: 0, regular: 0, deliveries: 0 }
+            row[k] += 1
+            days.set(d, row)
+        }
+        for (const v of visits) bump(v.createdAt, 'visits')
+        for (const e of entries) if (e.kind === 'pass') bump(e.inAt, 'passes'); else if (e.kind === 'regular_visitor') bump(e.inAt, 'regular')
+        for (const d of deliveries) if (inRange(d.receivedAt)) bump(d.receivedAt, 'deliveries')
+        return {
+            siteId, from: a.toISOString(), to: b.toISOString(),
+            visitsTotal: visits.length,
+            visitsByPurpose: count(visits, 'purpose', ['guest', 'delivery', 'cab', 'service', 'meeting', 'other']),
+            visitsByOutcome: count(visits, 'status', ['approved', 'denied', 'leave_at_gate', 'no_response', 'cancelled', 'pending']),
+            approvalResponseP50Sec: pct(0.5),
+            approvalResponseP90Sec: pct(0.9),
+            decidedWithinTimeoutShare: decided.length ? decided.filter(v => v.escalationLevel === 1).length / decided.length : null,
+            noResponseShare: closed.length ? closed.filter(v => v.status === 'no_response').length / closed.length : null,
+            passEntries: entries.filter(e => e.kind === 'pass').length,
+            regularVisitorEntries: entries.filter(e => e.kind === 'regular_visitor').length,
+            deliveriesLogged: deliveries.filter(d => inRange(d.receivedAt)).length,
+            deliveriesCollected: deliveries.filter(d => inRange(d.collectedAt)).length,
+            hostsTotal: hosts.length,
+            hostsSignedIn: hosts.filter(h => signedIn.has(h.condoUserId)).length,
+            activeGuardDevices: devices.length,
+            entriesByDay: [...days.values()].sort((x, y) => x.date.localeCompare(y.date)),
+        }
+    }
+
+    // ------------------------------------------------------------ retention (contract 2.1)
+
+    /** Purge visitor details on closed records older than each site's visitorDataRetentionDays. `now` lets tests look ahead. */
+    housekeeping (now = Date.now()) {
+        const cutoff = (siteId) => now - this.sites.get(siteId).visitorDataRetentionDays * 24 * 3600 * 1000
+        const siteOfGate = (gateId) => this.gates.get(gateId).siteId
+        const old = (iso, siteId) => iso && new Date(iso).getTime() < cutoff(siteId)
+        const done = { visits: 0, deliveries: 0, entryLogs: 0, passes: 0 }
+        for (const v of this.visits.values()) {
+            if (v.status === 'pending' || !old(v.createdAt, siteOfGate(v.gateId))) continue
+            if (v.photoId || v.visitorPhone) { if (v.photoId) this.files.delete(v.photoId); v.photoId = null; v.visitorPhone = null; done.visits++ }
+        }
+        for (const d of this.deliveries.values()) {
+            if (d.status === 'at_gate' || !old(d.receivedAt, siteOfGate(d.gateId))) continue
+            if (d.photoId) { this.files.delete(d.photoId); d.photoId = null; done.deliveries++ }
+        }
+        for (const e of this.entryLogs.values()) {
+            if (!e.outAt || !old(e.inAt, siteOfGate(e.gateId))) continue
+            if (e.kind !== 'regular_visitor' && e.personName !== 'Visitor') { e.personName = 'Visitor'; done.entryLogs++ }
+        }
+        for (const p of this.passes.values()) {
+            const siteId = this.hostLocations.get(p.hostLocationId).siteId
+            if (!old(p.validTo, siteId)) continue
+            if (p.visitorPhone) { p.visitorPhone = null; done.passes++ }
+        }
+        return done
     }
 }
