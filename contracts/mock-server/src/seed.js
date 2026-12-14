@@ -78,7 +78,13 @@ export function seedSociety () {
     gates.push({ id: 'gate-lake', siteId: other.id, name: 'Lake View Gate', isActive: true })
     hostLocations.push({ id: 'hl-LV-101', siteId: other.id, name: 'LV-101', condoPropertyId: other.condoPropertyId, condoUnitName: 'LV-101', condoUnitType: 'flat' })
     hosts.push({ ...host(7, 'Farah Khan', 'LV-101', 1), siteId: other.id })
-    return { sites: [site, other], gates, hostLocations, hosts, regularVisitors }
+    // Condo users who are not members anywhere yet: they sign in only once a household invite
+    // for their phone is waiting (contract 2.1). demo-resident-8 and demo-resident-9.
+    const condoUsers = [
+        { condoUserId: 'condo-user-8', name: 'Meera Iyer', phone: '+919900000008' },
+        { condoUserId: 'condo-user-9', name: 'Dev Patel', phone: '+919900000009' },
+    ]
+    return { sites: [site, other], gates, hostLocations, hosts, regularVisitors, condoUsers }
 }
 
 export function seedFactory () {
@@ -137,5 +143,5 @@ export function seedFactory () {
             permitExpiresOn: new Date(Date.now() - 2 * day).toISOString().slice(0, 10), entryAlertsEnabled: false, isActive: true,
         },
     ]
-    return { sites: [site], gates, hostLocations, hosts, regularVisitors }
+    return { sites: [site], gates, hostLocations, hosts, regularVisitors, condoUsers: [] }
 }

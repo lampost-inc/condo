@@ -16,7 +16,13 @@ import { makeResolvers } from './resolvers.js'
 import { Store } from './store.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const typeDefs = readFileSync(join(here, '../../schema.graphql'), 'utf8')
+const contractSdl = readFileSync(join(here, '../../schema.graphql'), 'utf8')
+// Contract 2.1 (CHANGES-2.1.md): until the regenerated contract carries the additions, serve them from schema-2.1.graphql.
+const has21 = /\bpilotMetrics\s*\(/.test(contractSdl)
+const typeDefs = has21 ? contractSdl : [contractSdl, readFileSync(join(here, 'schema-2.1.graphql'), 'utf8')]
+
+/** LIMITS='{"authPerWindow":1000}' overrides contract 2.1's abuse limits (demos, load tests). */
+const envLimits = () => { try { return process.env.LIMITS ? JSON.parse(process.env.LIMITS) : undefined } catch { return undefined } }
 
 export function startMockServer ({
     port = Number(process.env.PORT || 4100),
@@ -25,6 +31,7 @@ export function startMockServer ({
     escalationTimeoutSec = process.env.ESCALATION_TIMEOUT_SEC,
     guardPin = process.env.GUARD_PIN || '1234',
     quiet = !!process.env.QUIET,
+    limits = envLimits(),
 } = {}) {
     const clients = new Set()
     let baseUrl = `http://localhost:${port}`
@@ -39,7 +46,7 @@ export function startMockServer ({
     const push = (entry) => {
         if (!quiet) console.log(`[push] ${entry.kind} -> ${entry.condoUserIds.join(',') || '(nobody)'}: ${entry.title}`)
     }
-    const store = new Store({ preset: seed, autoApproveMs, escalationTimeoutSec, guardPin, bus, push })
+    const store = new Store({ preset: seed, autoApproveMs, escalationTimeoutSec, guardPin, bus, push, limits })
 
     const resolvers = makeResolvers(store, () => baseUrl)
     resolvers.Upload = new GraphQLScalarType({ name: 'Upload', serialize: v => v, parseValue: v => v, parseLiteral: () => null })
@@ -50,10 +57,11 @@ export function startMockServer ({
         graphqlEndpoint: '/graphql',
         maskedErrors: false,
         logging: quiet ? false : 'info',
-        context: ({ request }) => {
+        context: ({ request, req }) => {
             const auth = request.headers.get('authorization') || ''
             const token = auth.replace(/^Bearer\s+/i, '').trim()
-            return { session: store.session(token) }
+            const forwarded = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim()
+            return { session: store.session(token), ip: forwarded || req?.socket?.remoteAddress || 'local' }
         },
     })
 
@@ -64,7 +72,7 @@ export function startMockServer ({
 
     const server = createServer((req, res) => {
         const url = new URL(req.url, baseUrl)
-        if (url.pathname === '/health') return json(res, 200, { ok: true, seed, contractVersion: 2 })
+        if (url.pathname === '/health') return json(res, 200, { ok: true, seed, contractVersion: 2.1 })
         if (url.pathname.startsWith('/__files/')) {
             const f = store.files.get(url.pathname.slice('/__files/'.length))
             if (!f) return json(res, 404, { error: 'not found' })
@@ -81,6 +89,19 @@ export function startMockServer ({
                     return json(res, 200, { ok: true, status: v.status, escalationLevel: v.escalationLevel })
                 }
                 if (url.pathname === '/__control/pushes') return json(res, 200, store.pushLog)
+                // contract 2.1 controls
+                if (url.pathname === '/__control/limits/reset' && req.method === 'POST') { store.resetLimits(); return json(res, 200, { ok: true }) }
+                if (url.pathname === '/__control/housekeeping' && req.method === 'POST') {
+                    const days = Number(url.searchParams.get('aheadDays') || 0)
+                    return json(res, 200, { ok: true, purged: store.housekeeping(Date.now() + days * 24 * 3600 * 1000) })
+                }
+                const exp = /^\/__control\/expire-invite\/(.+)$/.exec(url.pathname)
+                if (exp && req.method === 'POST') {
+                    const inv = store.invites.get(decodeURIComponent(exp[1]))
+                    if (!inv) return json(res, 404, { error: 'no such invite' })
+                    inv.expiresAt = new Date(Date.now() - 1000).toISOString()
+                    return json(res, 200, { ok: true, status: store.refreshInvite(inv).status })
+                }
                 if (url.pathname === '/__control/state') {
                     return json(res, 200, {
                         seed, visits: store.visits.size, passes: store.passes.size, deliveries: store.deliveries.size,

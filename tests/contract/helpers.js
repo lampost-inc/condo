@@ -37,14 +37,20 @@ function translateQuery (query, ids) {
     return query.replace(/"([A-Za-z0-9-]+)"/g, (m, id) => (ids.toReal[id] ? `"${ids.toReal[id]}"` : m))
 }
 
-export async function startServer ({ seed = 'society', autoApproveMs = 0 } = {}) {
+/*
+ * Contract 2.1 limits sign-ins to 20 a minute per IP, and every test signs in from 127.0.0.1, so the
+ * in-process mock raises only that limit unless a test asks for the contract's own limits
+ * (strictLimits). A real server under test needs the same allowance (see the Gate README).
+ */
+export async function startServer ({ seed = 'society', autoApproveMs = 0, strictLimits = false } = {}) {
     if (external) {
         const url = seed === 'factory' && process.env.GATE_FACTORY_URL ? baseOf(process.env.GATE_FACTORY_URL) : external
         urlIds.set(url, idMaps[seed === 'factory' ? 'factory' : 'society'])
         return { url, external: true, close: async () => {} }
     }
     const { startMockServer } = await import('../../contracts/mock-server/src/server.js')
-    const s = await startMockServer({ port: 0, seed, autoApproveMs, quiet: true })
+    const limits = strictLimits ? undefined : { authPerWindow: 100000 }
+    const s = await startMockServer({ port: 0, seed, autoApproveMs, quiet: true, limits })
     return { url: s.url, external: false, close: s.close }
 }
 
@@ -205,4 +211,44 @@ export async function escalate (server, reader, visitId, timeoutMs = 20000) {
 /** The id the server itself uses for a seed id (the real UUID on the real service). */
 export function realId (url, id) {
     return urlIds.get(url)?.toReal[id] ?? id
+}
+
+/**
+ * A site admin (contract 2.1 pilot metrics). The mock accepts the Condo token demo-admin. The real
+ * service has no development sign-in for admins: give it a staff user that may read the society's
+ * metrics (a platform admin made with `apps/gate/bin/create-user.js`, or a SiteAdmin) through
+ * GATE_ADMIN_EMAIL and GATE_ADMIN_PASSWORD; it signs in with authenticateUserWithPassword.
+ */
+export async function admin (url) {
+    if (process.env.GATE_ADMIN_EMAIL && urlIds.has(url)) {
+        const data = await client(url)('mutation ($e: String, $p: String) { authenticateUserWithPassword(email: $e, password: $p) { token } }', {
+            e: process.env.GATE_ADMIN_EMAIL, p: process.env.GATE_ADMIN_PASSWORD,
+        })
+        const { token } = data.authenticateUserWithPassword
+        // the society seed's site, by its readable id (translated to the real one on the way out)
+        return { token, me: { role: 'site_admin', site: { id: 'site-society' } }, gql: client(url, token) }
+    }
+    const data = await client(url)(`mutation {
+        authenticateWithCondoToken(data: { condoToken: "demo-admin" }) { token me { role site { id } } }
+    }`)
+    const { token, me } = data.authenticateWithCondoToken
+    return { token, me, gql: client(url, token) }
+}
+
+/** Expect a contract 2.1 abuse-limit refusal; returns extensions.retryAfterSec (may be undefined). */
+export async function expectTooMany (promise) {
+    const err = await expectCode(promise, 'TOO_MANY_REQUESTS')
+    return err.errors[0]?.extensions?.retryAfterSec
+}
+
+/** A refusal, whether the server hides the record (NOT_FOUND) or refuses it (FORBIDDEN / AccessDeniedError). */
+export async function expectRefused (promise) {
+    try {
+        await promise
+    } catch (err) {
+        if (!(err instanceof GqlError)) throw err
+        if (!err.codes.some(c => c === 'FORBIDDEN' || c === 'NOT_FOUND')) throw new Error(`Expected a refusal, got ${err.codes.join('/')}: ${err.message}`)
+        return err
+    }
+    throw new Error('Expected a refusal, but the call succeeded')
 }
