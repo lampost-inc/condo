@@ -30,10 +30,10 @@ export function DailyHelpAddScreen (): React.JSX.Element {
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
+    // The Resident app has no camera permission (RELEASE.md, "Permissions"): the photo comes
+    // from the system photo picker, which needs no permission on current Android and iOS.
     const pickPhoto = async () => {
-        const perm = await ImagePicker.requestCameraPermissionsAsync()
-        if (!perm.granted) return
-        const r = await ImagePicker.launchCameraAsync({ quality: 0.6, allowsEditing: true, aspect: [1, 1] })
+        const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6, allowsEditing: true, aspect: [1, 1] })
         if (!r.canceled && r.assets[0]) {
             const a = r.assets[0]
             setPhoto({ uri: a.uri, name: a.fileName ?? 'photo.jpg', type: a.mimeType ?? 'image/jpeg' })
