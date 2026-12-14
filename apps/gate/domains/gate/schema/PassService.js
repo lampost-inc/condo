@@ -6,8 +6,9 @@ const { GQLCustomSchema, find, getById } = require('@open-condo/keystone/schema'
 const {
     ONE_TIME_PASS, RECURRING_PASS, PASS_REJECT_REASON, VISIT_STATUS, ENTRY_KIND, PUSH_KIND, DV_SENDER,
 } = require('@gate/domains/gate/constants')
-const integrations = require('@gate/domains/gate/utils/integrations')
 const { generateUniquePassCode, generateQrToken } = require('@gate/domains/gate/utils/codes')
+const integrations = require('@gate/domains/gate/utils/integrations')
+const { assertGuardCodeBudget, recordGuardCodeMiss } = require('@gate/domains/gate/utils/rateLimit')
 const {
     notFound, forbidden, invalid, getLive, requireGateOperator, requireHostAt, createEntry, isWithinRecurrence, utils, minutesOf,
 } = require('@gate/domains/gate/utils/serverSchema/gate')
@@ -108,6 +109,7 @@ const PassService = new GQLCustomSchema('PassService', {
                 const { gateId, code, qrToken, clientRequestId } = data
                 if (Boolean(code) === Boolean(qrToken)) throw invalid(context, VERIFY_OP, 'Send exactly one of code or qrToken', ['data'])
                 const { gate, site, device } = await requireGateOperator(context, gateId, VERIFY_OP)
+                await assertGuardCodeBudget(context, VERIFY_OP, device)
                 const now = new Date()
 
                 // an offline queue may send the same check twice
@@ -121,7 +123,10 @@ const PassService = new GQLCustomSchema('PassService', {
 
                 const where = code ? { code: String(code).trim() } : { qrToken: String(qrToken).trim() }
                 const candidates = await find('Pass', { ...where, deletedAt: null })
-                if (!candidates.length) return { ok: false, reason: PASS_REJECT_REASON.NOT_FOUND, pass: null, entryLog: null }
+                if (!candidates.length) {
+                    await recordGuardCodeMiss(context, VERIFY_OP, device)
+                    return { ok: false, reason: PASS_REJECT_REASON.NOT_FOUND, pass: null, entryLog: null }
+                }
 
                 const locations = await Promise.all(candidates.map(p => getById('HostLocation', p.hostLocation)))
                 const here = candidates.filter((p, i) => locations[i] && locations[i].site === site.id)
