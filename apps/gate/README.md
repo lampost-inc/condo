@@ -13,7 +13,7 @@ cp apps/gate/.env.example apps/gate/.env           # then fill DATABASE_URL, COO
 createdb local-gate
 yarn workspace @app/gate migrate
 yarn workspace @app/gate dev                       # API on SERVER_URL (local: http://localhost:4040)
-yarn workspace @app/gate worker                    # escalation, pass clean-up, attendance summaries
+yarn workspace @app/gate worker                    # escalation, pass clean-up, attendance summaries (worker.js)
 ```
 
 Endpoints:
@@ -44,6 +44,26 @@ node apps/gate/bin/create-site.js '{"name":"...","siteType":"society","adminEmai
 department, asked last), 10 contract workers with permits, a site admin and a demo employee.
 Credentials and PINs are printed once. `create-site.js` (support only) creates a site, its first
 gate + PIN, and its first SiteAdmin.
+
+## Development sign-in (no Condo)
+
+`authenticateWithCondoToken` accepts `demo-resident-<n>` tokens only when **both** hold:
+`GATE_DEV_FAKE_CONDO=true` and `NODE_ENV` is not `production`. `@open-condo/config` treats a
+missing `NODE_ENV` as production, so set `NODE_ENV=development` explicitly. In production the
+flag is ignored and such tokens go to Condo like any other (`domains/gate/utils/condo.spec.js`).
+
+```bash
+cd apps/gate
+NODE_ENV=development GATE_DEV_FAKE_CONDO=true node ../../bin/run-keystone-app.js   # API
+NODE_ENV=development GATE_DEV_FAKE_CONDO=true PHASE=worker node worker.js           # worker
+node bin/seed.js contract            # the mock's society seed (guard PIN 1234, demo-resident-1..7)
+node bin/seed.js contract-factory    # the mock's factory seed (use another database)
+```
+
+Run seeds and the app from `apps/gate` so its `.env` is read. Redis must have more than 40
+databases (`REDIS_URL` uses index 40), as Condo's `docker compose` Redis does (`--databases 64`);
+with the default 16 the worker's queue and the live channel fail to select their database.
+`.seed-ids.*.json` (mock id → real UUID, for the contract tests) is machine-specific and ignored by git.
 
 ## Test
 

@@ -58,6 +58,18 @@ them (list queries, where inputs, enum names, CRUD mutations, scalars).
 | `updateRegularVisitor(id, data: UpdateRegularVisitorInput!)` | `updateRegularVisitor(id, data: RegularVisitorUpdateInput)`: `{ dv: 1, sender, ... }`; replace linked locations with `hostLocations: { disconnectAll: true, connect: [...] }` | same |
 | `markExit` input | `MarkExitInput { entryLogId, gateId, clientRequestId }` (1.1) | Send `clientRequestId` from the offline queue |
 
+## Behaviour clients rely on
+
+| Rule | Detail |
+| --- | --- |
+| A guard works at its own gate | A guard session acts only at the gate it signed in to (`guardDutyLogin.gateId`): `markExit`, `createVisitRequest`, `verifyPass`, check-in/out and `logDelivery` at another gate answer `FORBIDDEN` "You are not on duty at this gate". An exit by the back gate is marked by the back gate's guard |
+| Passes start valid | `createGuestPass` refuses a `validTo` that is already past (`GATE_INVALID_INPUT`) |
+| Overnight windows | A recurrence with `fromTime` after `toTime` (e.g. `18:00`–`09:00`) runs past midnight; the part after midnight belongs to the previous day's entry in `daysOfWeek` (a Monday-night pass works at 02:00 on Tuesday). Equal times are refused. Both ends are inclusive. Server, mock and the guard app's offline check (`mobile/src/guard/offline/siteTime.ts`) use this rule |
+| Phones for guards | `hostsForLocation` gives guards phone numbers once a pending visit at that location is past level 1, or for 30 minutes after one ended `no_response` |
+| Parcel events | `delivery.updated` reaches guards without `collectionOtp` and the location's hosts with it |
+| Search | `allHostLocations(where: { name_contains_i })` is a plain case-insensitive substring: "a-10" finds A-101, "a10" does not |
+
+
 ## Field access
 
 Guards get an access error (not `null`) if they select `Host.phone` through record queries,
@@ -69,9 +81,20 @@ Guards get an access error (not `null`) if they select `Host.phone` through reco
 Every error carries `extensions.code` (broad) and, for gate rules, `extensions.type` (specific).
 Clients branch on `type` when it is present, otherwise on `code`.
 
+Keystone's own generated parts answer access refusals differently: reading a record you can't
+see with `Visit(where: { id })` / `Pass(where: { id })`, calling `createRegularVisitor` /
+`updateRegularVisitor` on someone else's data, or a guard selecting a refused field, gives an
+`AccessDeniedError`: message `You do not have access to this resource`, no gate `type`
+(`extensions.code` is `INTERNAL_SERVER_ERROR` on the real service). Treat that message as
+`FORBIDDEN`. Lists never error: they just leave out what you can't see.
+
+A record of another flat that the caller asks about by id (deciding or cancelling someone else's
+visit, revoking their pass, collecting their parcel) is answered `NOT_FOUND`, so its existence
+isn't confirmed. Guards and site admins, who can see it, get `FORBIDDEN` instead.
+
 | `code` | `type` | When |
 | --- | --- | --- |
-| `UNAUTHENTICATED` | | No or invalid bearer token on an operation that needs one |
+| `UNAUTHENTICATED` | | No or invalid bearer token on an operation that needs one (lists and gate actions alike) |
 | `FORBIDDEN` | `GATE_NOT_ALLOWED` | Signed in, but not allowed (another flat's visit, a guard calling a host action) |
 | `NOT_FOUND` | `GATE_NOT_FOUND` | The record does not exist or is not visible to the caller |
 | `BAD_USER_INPUT` | `GATE_INVALID_INPUT` | A missing or malformed argument |
@@ -85,7 +108,8 @@ Clients branch on `type` when it is present, otherwise on `code`.
 
 ## Development sign-in (no Condo needed)
 
-With `GATE_DEV_FAKE_CONDO=true` **and** `NODE_ENV` not `production`, the Gate service accepts
+With `GATE_DEV_FAKE_CONDO=true` **and** `NODE_ENV` not `production` (set `NODE_ENV=development`
+explicitly: `@open-condo/config` treats a missing value as production), the Gate service accepts
 Condo tokens of the form `demo-resident-<n>` in `authenticateWithCondoToken`, as the mock does.
 `demo-resident-<n>` is the Condo user `00000000-0000-4000-8000-<n, 12 digits>`; its flats are the
 seeded hosts with that `condoUserId` (`node apps/gate/bin/seed.js contract`). In production the
@@ -119,5 +143,23 @@ node contracts/tools/derive-contract.js > contracts/schema.graphql
 git add -f contracts/schema.graphql                              # the repo ignores schema.graphql files
 ```
 
-`tests/contract/schema.test.js` fails if the contract stops being a subset of the server's schema
-(when run against a real server) or if the mock's schema differs from the contract.
+`tests/contract/offline-and-schema.test.js` fails if the contract stops being a subset of
+`apps/gate/schema.graphql` (the real service has introspection off), and checks the offline hash rule
+against the running server. The mock serves this file directly, at `/admin/api` (and `/graphql`).
+
+## Running the contract suite
+
+```bash
+cd tests && npm install
+npx vitest run contract                       # against an in-process mock (society + factory seeds)
+
+# against the real service: two instances on fresh databases seeded with `seed.js contract` and
+# `seed.js contract-factory`, SEED_APPROVAL_TIMEOUT_SEC=4, each with its worker
+GATE_URL=http://localhost:4040/admin/api SEED_IDS=<apps/gate/.seed-ids.contract.json> \
+GATE_FACTORY_URL=http://localhost:4041/admin/api SEED_IDS_FACTORY=<.seed-ids.contract-factory.json> \
+npx vitest run contract
+```
+
+Against the real service the files run one at a time (they share a database and its worker), and
+each test cancels the visits it left pending. Reseed before every run: escalation leaves state
+behind (phones stay visible for 30 minutes after a `no_response`).

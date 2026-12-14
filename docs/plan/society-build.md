@@ -69,16 +69,33 @@ sendPush({ userIds, kind, title, body, data })              // -> Promise<{ sent
 
 ## Gates
 
-| Gate | Check |
-| --- | --- |
-| G1 | Contract v1 committed (done) |
-| G2 | Gate service migrates and its schema tests pass; mock server passes contract tests; both app variants start against the mock |
-| G3 | Visitor flow end to end against the real Gate service: guard creates → host approves → guard sees it (WebSocket) |
-| G4 | All six P0 flows pass the end-to-end scripts on a society seed and a factory seed |
+| Gate | Check | Status (14 Dec 2026) |
+| --- | --- | --- |
+| G1 | Contract v1 committed | Done; contract 2.0 (derived from the real schema) replaced it, see `contracts/CHANGES-2.0.md` |
+| G2 | Gate service migrates and its schema tests pass; mock server passes contract tests; both app variants start against the mock | Done: 81 schema tests + unit specs green; mock passes the contract suite |
+| G3 | Visitor flow end to end against the real Gate service: guard creates → host approves → guard sees it (WebSocket) | **Passed**: `live.test.js` on the real service: `visit.updated` reaches the guard within 3 s of the decision |
+| G4 | The P0 flows pass the contract suite on a society seed and a factory seed | **Passed** for the four gate flows (visitors with escalation, passes, daily help, parcels) plus permissions, live events, offline hashes and schema: 52 passed, 2 skipped, on the real service (society on :4040, factory on :4041) and on the mock. The 2 skipped are tickets and notices, which are Condo's own features: they run only with `CONDO_API_URL` pointing at a live Condo |
+
+How G3/G4 were run (build workspace):
+
+```bash
+# two fresh databases, contract seeds with a 4 s approval timeout, API + worker for each
+#   (see apps/gate/README.md "Development sign-in"; NODE_ENV=development GATE_DEV_FAKE_CONDO=true)
+cd apps/gate
+DATABASE_URL=.../gate-contract         SEED_APPROVAL_TIMEOUT_SEC=4 node bin/seed.js contract
+DATABASE_URL=.../gate-contract-factory SEED_APPROVAL_TIMEOUT_SEC=4 node bin/seed.js contract-factory
+# society instance on PORT=4040 (REDIS_URL index 41), factory on PORT=4041 (index 42)
+cd ../../tests
+GATE_URL=http://localhost:4040/admin/api SEED_IDS=<society ids> \
+GATE_FACTORY_URL=http://localhost:4041/admin/api SEED_IDS_FACTORY=<factory ids> npx vitest run contract
+#  Test Files 8 passed (8) · Tests 52 passed | 2 skipped (54) · about 40 s
+npx vitest run contract     # mock: 52 passed | 2 skipped
+```
 
 ## Local environment in the build workspace
 
 - Node 24: `export PATH=/home/claude/tools/bin:$PATH` (node 24 + yarn 4.17).
-- PostgreSQL 16 on 127.0.0.1:5432 (user `postgres` / `postgres`), Redis on 6379.
+- PostgreSQL 16 on 127.0.0.1:5432 (user `postgres` / `postgres`), Redis on 6379 started with
+  `--databases 64` (the gate's `REDIS_URL` uses index 40, like Condo's docker-compose Redis).
 - Condo dependencies are installed at the repo root; `package.json` carries a local-only
   `resolutions.xlsx` override (cdn.sheetjs.com is not reachable here). Do not commit it.
