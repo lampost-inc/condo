@@ -7,7 +7,6 @@ const timezone = require('dayjs/plugin/timezone')
 const utc = require('dayjs/plugin/utc')
 
 const { FACTORY_SITE_TYPE } = require('@gate/domains/gate/constants')
-
 const factory = require('@gate/domains/gate/terms/factory.json')
 const society = require('@gate/domains/gate/terms/society.json')
 

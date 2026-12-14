@@ -2,10 +2,10 @@ const { historical, versioned, uuided, tracked, softDeleted, dvAndSender, analyt
 const { GQLListSchema } = require('@open-condo/keystone/schema')
 
 const access = require('@gate/domains/gate/access/Site')
-const { getUserScope } = require('@gate/domains/gate/utils/serverSchema/scope')
 const {
     SITE_TYPES, DEFAULT_TIMEZONE, DEFAULT_APPROVAL_TIMEOUT_SEC, DEFAULT_MAX_ESCALATION_LEVEL, DEFAULT_RETENTION_DAYS,
 } = require('@gate/domains/gate/constants')
+const { getUserScope } = require('@gate/domains/gate/utils/serverSchema/scope')
 
 const Site = new GQLListSchema('Site', {
     schemaDoc: 'A place with a gate: a housing society or a factory plant. siteType switches the words people see and a few behaviours',

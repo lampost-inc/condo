@@ -1,4 +1,5 @@
 import { fakeCondo } from './__fixtures__/fakeCondo'
+
 import { CondoGraphQLError, TICKET_SOURCE_MOBILE_APP_RESIDENT, createCondoClient } from './index'
 
 const FP = 'gate-test-device'

@@ -1,5 +1,6 @@
-import type { GraphQLTransport, UploadFile } from './core'
 import * as Q from './operations'
+
+import type { GraphQLTransport, UploadFile } from './core'
 
 /** Condo's id for the ticket source "Mobile app (resident)" (apps/condo/domains/ticket/constants/sources.js). */
 export const TICKET_SOURCE_MOBILE_APP_RESIDENT = '830d1d89-2d17-4c5b-96d1-21b5cd01a6d3'
