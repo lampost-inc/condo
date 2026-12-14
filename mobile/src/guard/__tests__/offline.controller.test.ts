@@ -99,6 +99,20 @@ describe('GuardOffline', () => {
         expect(g.state()).toMatchObject({ online: true, pendingCount: 0 })
     })
 
+    it('replays a queued exit with the clientRequestId it was queued with (contract 1.1)', async () => {
+        const { g, setOnline, raw } = await started()
+        setOnline(false)
+        const r = await g.markExit('e1', 'Courier')
+        expect(r.queued).toBe(true)
+        const queuedId = (raw.markExit.mock.calls[0] as unknown as [{ clientRequestId: string }])[0].clientRequestId
+        expect(queuedId).toEqual(expect.any(String))
+
+        setOnline(true)
+        await g.sync(true)
+        const replayed = (raw.markExit.mock.calls.at(-1) as unknown as [{ clientRequestId: string, entryLogId: string, gateId: string }])[0]
+        expect(replayed).toEqual({ entryLogId: 'e1', gateId: 'g1', clientRequestId: queuedId })
+    })
+
     it('surfaces a server refusal instead of treating it as offline', async () => {
         const { g, raw } = await started()
         raw.createVisitRequest.mockRejectedValueOnce(Object.assign(new Error('Unknown flat'), { name: 'GraphQLError', status: 200 }))

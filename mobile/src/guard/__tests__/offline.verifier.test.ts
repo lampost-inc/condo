@@ -94,10 +94,14 @@ describe('site time', () => {
         expect(inRecurringWindow({ isoWeekday: 4, minuteOfDay: 23 * 60, date: '' }, night)).toBe(false)
     })
 
-    it('treats the end of a window as exclusive', () => {
+    it('includes the end minute of a window, like the Gate service (contract 2.0)', () => {
         const w = { daysOfWeek: [1], fromTime: '07:00', toTime: '10:00' }
         expect(inRecurringWindow({ isoWeekday: 1, minuteOfDay: 7 * 60, date: '' }, w)).toBe(true)
-        expect(inRecurringWindow({ isoWeekday: 1, minuteOfDay: 10 * 60, date: '' }, w)).toBe(false)
+        expect(inRecurringWindow({ isoWeekday: 1, minuteOfDay: 10 * 60, date: '' }, w)).toBe(true)
+        expect(inRecurringWindow({ isoWeekday: 1, minuteOfDay: 10 * 60 + 1, date: '' }, w)).toBe(false)
+        const night = { daysOfWeek: [5], fromTime: '22:00', toTime: '06:00' }
+        expect(inRecurringWindow({ isoWeekday: 6, minuteOfDay: 6 * 60, date: '' }, night)).toBe(true)
+        expect(inRecurringWindow({ isoWeekday: 6, minuteOfDay: 6 * 60 + 1, date: '' }, night)).toBe(false)
     })
 })
 

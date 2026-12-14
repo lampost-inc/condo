@@ -12,9 +12,10 @@ import { GateApi } from '../../core/gql/operations'
 import { LiveClient } from '../../core/live'
 import { CONTRACT_VERSION } from '../../core/types'
 import { localIso, today } from '../invite'
+import { REAL_GATE, sid } from '../../testing/seedIds'
 
-const URL = process.env.MOCK_GATE_URL || 'http://localhost:4100/graphql'
-const BASE = URL.replace(/\/graphql$/, '')
+const URL = process.env.MOCK_GATE_URL || 'http://localhost:4100/admin/api'
+const BASE = URL.replace(/\/(graphql|admin\/api)$/, '')
 
 // jest-expo's setup replaces global fetch with a mock, so talk HTTP directly.
 function nodeFetch (url: string, init: { method?: string, headers?: Record<string, string>, body?: string } = {}): Promise<Response> {
@@ -37,9 +38,10 @@ function nodeFetch (url: string, init: { method?: string, headers?: Record<strin
 let reachable = false
 beforeAll(async () => {
     try {
-        const r = await nodeFetch(`${BASE}/health`)
+        // the mock and the real Gate both answer a typename query; only the mock has /health
+        const r = await nodeFetch(URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"query":"{ __typename }"}' })
         reachable = r.ok
-        if (reachable) await nodeFetch(`${BASE}/__control/reset`, { method: 'POST' })
+        if (reachable && !REAL_GATE) await nodeFetch(`${BASE}/__control/reset`, { method: 'POST' })
     } catch { reachable = false }
 })
 
@@ -64,9 +66,9 @@ describe(`resident flows against the mock server (contract v${CONTRACT_VERSION})
 
         let guardToken: string | null = null
         const guard = apiWith(() => guardToken)
-        guardToken = (await guard.guardDutyLogin({ gateId: 'gate-main', deviceId: 'w4-test', pin: '1234', guardName: 'Test Guard' })).token
+        guardToken = (await guard.guardDutyLogin({ gateId: sid('gate-main'), deviceId: 'w4-test', pin: '1234', guardName: 'Test Guard' })).token
 
-        const v = await guard.createVisitRequest({ gateId: 'gate-main', hostLocationId: host.hostLocation.id, visitorName: 'Integration Visitor', purpose: 'guest' })
+        const v = await guard.createVisitRequest({ gateId: sid('gate-main'), hostLocationId: host.hostLocation.id, visitorName: 'Integration Visitor', purpose: 'guest' })
         expect(v.status).toBe('pending')
 
         const pending = await resident.visits({ hostLocationId: host.hostLocation.id, status: 'pending' })
@@ -103,10 +105,10 @@ describe(`resident flows against the mock server (contract v${CONTRACT_VERSION})
 
         let guardToken: string | null = null
         const guard = apiWith(() => guardToken)
-        guardToken = (await guard.guardDutyLogin({ gateId: 'gate-main', deviceId: 'w4-test', pin: '1234', guardName: 'Test Guard' })).token
-        const verified = await guard.verifyPass({ gateId: 'gate-main', code: pass.code })
+        guardToken = (await guard.guardDutyLogin({ gateId: sid('gate-main'), deviceId: 'w4-test', pin: '1234', guardName: 'Test Guard' })).token
+        const verified = await guard.verifyPass({ gateId: sid('gate-main'), code: pass.code })
         expect(verified.ok).toBe(true)
-        const again = await guard.verifyPass({ gateId: 'gate-main', code: pass.code })
+        const again = await guard.verifyPass({ gateId: sid('gate-main'), code: pass.code })
         expect(again.ok).toBe(false)
         expect(again.reason).toBe('used_up')
 
@@ -139,7 +141,7 @@ describe(`resident flows against the mock server (contract v${CONTRACT_VERSION})
         token = auth.token
         const hl = auth.me.hosts[0].hostLocation.id
 
-        const live = new LiveClient({ url: URL.replace(/^http/, 'ws').replace(/\/graphql$/, '/ws'), getToken: () => token, WebSocketImpl: WS })
+        const live = new LiveClient({ url: URL.replace(/^http/, 'ws').replace(/\/(graphql|admin\/api)$/, '/ws'), getToken: () => token, WebSocketImpl: WS })
         const ready = new Promise<void>(resolve => live.onStatus(st => { if (st === 'ready') resolve() }))
         const created = new Promise<{ visitorName: string, status: string }>(resolve => live.on('visit.created', e => resolve(e.data as never)))
         live.start()
@@ -147,8 +149,8 @@ describe(`resident flows against the mock server (contract v${CONTRACT_VERSION})
 
         let guardToken: string | null = null
         const guard = apiWith(() => guardToken)
-        guardToken = (await guard.guardDutyLogin({ gateId: 'gate-back', deviceId: 'w4-live', pin: '1234', guardName: 'Live Guard' })).token
-        await guard.createVisitRequest({ gateId: 'gate-back', hostLocationId: hl, visitorName: 'Socket Visitor', purpose: 'delivery' })
+        guardToken = (await guard.guardDutyLogin({ gateId: sid('gate-back'), deviceId: 'w4-live', pin: '1234', guardName: 'Live Guard' })).token
+        await guard.createVisitRequest({ gateId: sid('gate-back'), hostLocationId: hl, visitorName: 'Socket Visitor', purpose: 'delivery' })
 
         const event = await created
         expect(event.visitorName).toBe('Socket Visitor')

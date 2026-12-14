@@ -55,7 +55,8 @@ export function parseHHMM (value: string): number {
 }
 
 /**
- * True when the site-local time falls inside [from, to).
+ * True when the site-local time falls inside [from, to], end minute included (same as the Gate
+ * service and the mock, contract 2.0).
  * A window whose end is before its start runs past midnight (e.g. 22:00–06:00):
  * the after-midnight part belongs to the previous day's weekday.
  */
@@ -68,10 +69,10 @@ export function inRecurringWindow (
     if (Number.isNaN(from) || Number.isNaN(to)) return false
     const days = new Set(window.daysOfWeek)
     const t = clock.minuteOfDay
-    if (from <= to) return days.has(clock.isoWeekday) && t >= from && t < to
+    if (from <= to) return days.has(clock.isoWeekday) && t >= from && t <= to
     // overnight window
     if (t >= from) return days.has(clock.isoWeekday)
-    if (t < to) {
+    if (t <= to) {
         const yesterday = clock.isoWeekday === 1 ? 7 : clock.isoWeekday - 1
         return days.has(yesterday)
     }

@@ -8,6 +8,7 @@
 import * as SecureStore from 'expo-secure-store'
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
+import { setCondoToken } from './condoLink'
 import { APP_VARIANT, GATE_URL } from './config'
 import { GraphQLClient } from './gql/client'
 import { GateApi } from './gql/operations'
@@ -99,7 +100,10 @@ export function SessionProvider ({ children, api: injectedApi, initial }: Sessio
         await persist({ token: auth.token, me: auth.me, activeHostId })
     }, [persist])
 
-    const signOut = useCallback(async () => { await persist(null) }, [persist])
+    const signOut = useCallback(async () => {
+        await persist(null)
+        await setCondoToken(null).catch(() => undefined)
+    }, [persist])
     signOutRef.current = () => { void signOut() }
 
     const setActiveHost = useCallback(async (hostId: ID) => {

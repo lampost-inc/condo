@@ -21,7 +21,7 @@ const en = {
     'login.code': 'Code from SMS',
     'login.verify': 'Verify',
     'login.demoTitle': 'Demo sign-in',
-    'login.demoHint': 'Real phone sign-in turns on when the Condo client is connected (EXPO_PUBLIC_CONDO_AUTH=1).',
+    'login.demoHint': 'Demo mode (EXPO_PUBLIC_DEMO_LOGIN=true). Real phone sign-in goes through Condo when EXPO_PUBLIC_CONDO_URL is set.',
 
     'picker.title': 'Choose your {hostLocation}',
     'picker.subtitle': 'You belong to more than one. You can switch later from More.',
@@ -81,7 +81,7 @@ const en = {
     'household.inviteStub': 'Inviting family or tenants needs Condo\'s resident invitation API through the Condo client. Until it is connected, ask your {site} office to add them.',
     'more.switchLocation': 'Switch {hostLocation}',
     'more.signOut': 'Sign out',
-    'mock.banner': 'Sample data: shown until the Condo client is connected.',
+    'mock.banner': 'Sample data: set EXPO_PUBLIC_CONDO_URL to load this from Condo.',
 }
 
 export type StringKey = keyof typeof en
