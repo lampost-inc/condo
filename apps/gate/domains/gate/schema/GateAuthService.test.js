@@ -178,7 +178,7 @@ describe('GateAuthService', () => {
         test('anonymous is refused', async () => {
             await expectGateError(
                 async () => await registerPushDeviceByTestClient(await makeClient(), { token: 'x', platform: 'ios', app: 'resident' }),
-                { code: 'FORBIDDEN' })
+                { code: 'UNAUTHENTICATED' }) // contract 2.0: signed-out calls are UNAUTHENTICATED
         })
     })
 
