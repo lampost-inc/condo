@@ -172,7 +172,6 @@ export class GuardOffline {
 
     private async replay (action: QueuedAction): Promise<unknown> {
         // The queue stores each action's own input exactly as built in this file.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const d = action.data as any
         switch (action.kind) {
             case 'createVisitRequest': return this.api.createVisitRequest(d)

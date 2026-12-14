@@ -4,7 +4,8 @@
 
 import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
-import { useEffect, useRef } from 'react'
+import { AndroidImportance, AndroidNotificationVisibility } from 'expo-notifications'
+import { useEffect, useEffectEvent } from 'react'
 import { Platform } from 'react-native'
 
 import { NOTIFICATIONS } from './config'
@@ -52,16 +53,16 @@ export async function setUpChannelsAndCategories (app: ClientApp): Promise<void>
         await Notifications.setNotificationChannelAsync(NOTIFICATIONS.approvalChannelId, {
             name: 'Visitor approvals',
             description: 'Someone is waiting at the gate for your answer.',
-            importance: Notifications.AndroidImportance.MAX,
+            importance: AndroidImportance.MAX,
             sound: NOTIFICATIONS.approvalSound,
             vibrationPattern: [0, 400, 200, 400, 200, 800],
             enableVibrate: true,
-            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+            lockscreenVisibility: AndroidNotificationVisibility.PUBLIC,
             bypassDnd: false,
         })
         await Notifications.setNotificationChannelAsync('default', {
             name: 'Updates',
-            importance: Notifications.AndroidImportance.DEFAULT,
+            importance: AndroidImportance.DEFAULT,
         })
     }
     if (app === 'resident') {
@@ -126,8 +127,8 @@ export function decisionFromResponse (actionIdentifier: string, data: PushData):
 
 /** Route notification taps and action buttons, including the one that launched the app. */
 export function usePushResponses (handlers: PushResponseHandlers, enabled = true): void {
-    const ref = useRef(handlers)
-    ref.current = handlers
+    const onDecision = useEffectEvent((visitId: ID, decision: VisitDecision) => handlers.onDecision?.(visitId, decision))
+    const onOpen = useEffectEvent((data: PushData) => handlers.onOpen?.(data))
     useEffect(() => {
         if (!enabled) return
         const seen = new Set<string>()
@@ -138,8 +139,8 @@ export function usePushResponses (handlers: PushResponseHandlers, enabled = true
             seen.add(id)
             const data = (response.notification.request.content.data ?? {}) as PushData
             const decided = decisionFromResponse(response.actionIdentifier, data)
-            if (decided) ref.current.onDecision?.(decided.visitId, decided.decision)
-            else ref.current.onOpen?.(data)
+            if (decided) onDecision(decided.visitId, decided.decision)
+            else onOpen(data)
         }
         try { handle(Notifications.getLastNotificationResponse()) } catch { /* not available on this platform */ }
         const sub = Notifications.addNotificationResponseReceivedListener(handle)

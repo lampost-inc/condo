@@ -24,7 +24,7 @@ export interface CondoTicket {
     createdAt: string
     updatedAt: string
     photoUrls: string[]
-    comments: Array<{ id: string, author: string, text: string, createdAt: string, fromStaff: boolean }>
+    comments: { id: string, author: string, text: string, createdAt: string, fromStaff: boolean }[]
 }
 
 export interface CondoNotice {
@@ -43,7 +43,7 @@ export interface NewTicketInput {
     propertyId?: string | null
     category: string
     details: string
-    photos: Array<{ uri: string, name: string, type: string }>
+    photos: { uri: string, name: string, type: string }[]
 }
 
 export interface CondoService {

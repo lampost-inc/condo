@@ -24,7 +24,7 @@ export function normaliseLocation (text: string): string {
 export function rankLocations (locations: HostLocation[], query: string): HostLocation[] {
     const q = normaliseLocation(query)
     if (!q) return locations.slice(0, 30)
-    const scored: Array<[number, HostLocation]> = []
+    const scored: [number, HostLocation][] = []
     for (const loc of locations) {
         const n = normaliseLocation(loc.name)
         const score = n === q ? 0 : n.startsWith(q) ? 1 : n.endsWith(q) ? 2 : n.includes(q) ? 3 : -1
@@ -51,7 +51,8 @@ export function PickLocationScreen ({ navigation, route }: GuardScreenProps<'Pic
     const [search, setSearch] = useState('')
     const [remote, setRemote] = useState<HostLocation[] | null>(null)
     const [picked, setPicked] = useState<HostLocation | null>(null)
-    const [hosts, setHosts] = useState<Host[] | null>(null)
+    const [loadedHosts, setLoadedHosts] = useState<{ locationId: string, hosts: Host[] } | null>(null)
+    const hosts = picked && loadedHosts?.locationId === picked.id ? loadedHosts.hosts : null
 
     const cached = offline.getSnapshot()?.hostLocations ?? []
     const all = remote && remote.length >= cached.length ? remote : cached
@@ -66,9 +67,11 @@ export function PickLocationScreen ({ navigation, route }: GuardScreenProps<'Pic
     const towers = useMemo(() => towersOf(all), [all])
 
     useEffect(() => {
-        setHosts(null)
         if (!picked) return
-        api.hostsForLocation(picked.id).then(setHosts).catch(() => setHosts([]))
+        const locationId = picked.id
+        api.hostsForLocation(locationId)
+            .then(list => setLoadedHosts({ locationId, hosts: list }))
+            .catch(() => setLoadedHosts({ locationId, hosts: [] }))
     }, [api, picked])
 
     const go = () => {

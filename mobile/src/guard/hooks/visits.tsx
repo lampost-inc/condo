@@ -60,12 +60,13 @@ export function VisitsProvider ({ children, live = true }: { children: React.Rea
     const hasPending = visits.some(v => v.status === 'pending' && !dismissed.has(v.id))
     usePolling(refresh, PENDING_POLL_MS, hasPending && state.online)
 
-    // Look up a phone once a visit escalates or gets no answer.
+    // Look up a phone once a visit escalates or gets no answer (once per location).
+    const asked = useRef(new Set<string>())
     useEffect(() => {
         const need = visits.filter(v => (v.status === 'no_response' || (v.status === 'pending' && v.escalationLevel > 1))
-            && phones[v.hostLocation.id] === undefined)
+            && !asked.current.has(v.hostLocation.id))
         for (const v of need) {
-            setPhones(p => ({ ...p, [v.hostLocation.id]: null }))
+            asked.current.add(v.hostLocation.id)
             api.hostsForLocation(v.hostLocation.id)
                 .then(hosts => {
                     const sorted = [...hosts].sort((a, b) => a.escalationOrder - b.escalationOrder)
@@ -74,7 +75,7 @@ export function VisitsProvider ({ children, live = true }: { children: React.Rea
                 })
                 .catch(() => undefined)
         }
-    }, [visits, phones, api])
+    }, [visits, api])
 
     const value = useMemo<VisitsValue>(() => {
         const visible = visits.filter(v => !dismissed.has(v.id) && v.status !== 'cancelled')

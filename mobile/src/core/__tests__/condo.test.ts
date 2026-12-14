@@ -76,7 +76,7 @@ function fakeCondo (overrides: Record<string, (v: Record<string, unknown>) => un
             ({ query, variables } = JSON.parse(init.body))
         } else {
             // multipart upload: operations part carries query + variables
-            const form = init.body as { _parts?: Array<[string, unknown]>, get?: (k: string) => unknown }
+            const form = init.body as { _parts?: [string, unknown][], get?: (k: string) => unknown }
             const ops = form.get ? form.get('operations') : form._parts?.find(p => p[0] === 'operations')?.[1]
             ;({ query, variables } = JSON.parse(String(ops)))
         }
@@ -238,7 +238,7 @@ describe('Condo push registration', () => {
         expect(syncs[1].deviceKey).toBe(syncs[0].deviceKey)
         expect(syncs[0].deviceId).toBe(syncs[1].deviceId)
         expect(syncs[0]).toMatchObject({ appId: 'com.lampost.society.resident', devicePlatform: 'android' })
-        expect((syncs[1].pushTokens as Array<{ token: string, transport: string }>)[0]).toMatchObject({ token: 'fcm-token-2', transport: 'firebase' })
+        expect((syncs[1].pushTokens as { token: string, transport: string }[])[0]).toMatchObject({ token: 'fcm-token-2', transport: 'firebase' })
     })
 })
 

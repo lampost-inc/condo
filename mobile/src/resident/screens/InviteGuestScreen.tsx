@@ -22,6 +22,7 @@ export function InviteGuestScreen (): React.JSX.Element {
     const { t } = useTerms()
     const { hostLocationId } = useHostContext()
     const [form, setForm] = useState<InviteForm>(() => defaultInviteForm())
+    const [tomorrow] = useState(() => today(new Date(Date.now() + 86400000)))
     const [errors, setErrors] = useState<InviteErrors>({})
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -48,7 +49,6 @@ export function InviteGuestScreen (): React.JSX.Element {
         }
     }
 
-    const tomorrow = today(new Date(Date.now() + 86400000))
     return (
         <Screen testID='resident.invite'>
             <Text variant='title'>{s('invite.title')}</Text>

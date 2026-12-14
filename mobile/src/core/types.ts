@@ -126,7 +126,7 @@ export interface RegularVisitor {
     phone?: string | null
     photo?: File | null
     role: RegularVisitorRole
-    hostLocations: Array<Pick<HostLocation, 'id' | 'name'>>
+    hostLocations: Pick<HostLocation, 'id' | 'name'>[]
     accessCode: string
     qrToken: string
     permitExpiresOn?: DateString | null

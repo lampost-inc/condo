@@ -3,7 +3,7 @@
 // household members and by the escalation job, via live events and polling.
 
 import { useNavigation, useRoute } from '@react-navigation/native'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Image, View } from 'react-native'
 
 import { PENDING_POLL_MS } from '../../core/config'
@@ -52,14 +52,23 @@ export function ApprovalScreen (): React.JSX.Element {
         }
     }
 
-    useEffect(() => { void load() // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [visitId])
+    // First load when the sheet opens; later refreshes come from live events and polling.
+    const onFirstLoadError = useEffectEvent((err: unknown) => { if (!visit) setError(errorMessage(err)) })
+    useEffect(() => {
+        let alive = true
+        api.visit(visitId)
+            .then(v => { if (alive && v) setVisit(v) })
+            .catch(err => { if (alive) onFirstLoadError(err) })
+        return () => { alive = false }
+    }, [api, visitId])
 
     // A decision made from the notification's action button arrives here as a param.
     const decidedParam = route.params.decided
+    const decideFromNotification = useEffectEvent((decision: VisitDecision) => {
+        if (visit?.status === 'pending') void decide(decision)
+    })
     useEffect(() => {
-        if (decidedParam && visit?.status === 'pending') void decide(decidedParam)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        if (decidedParam) decideFromNotification(decidedParam)
     }, [decidedParam, visit?.id])
 
     useLive('visit.updated', e => { if (e.data.id === visitId) setVisit(e.data) })

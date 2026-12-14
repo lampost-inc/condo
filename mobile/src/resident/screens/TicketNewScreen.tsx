@@ -21,7 +21,7 @@ export function TicketNewScreen (): React.JSX.Element {
     const condo = createCondoService()
     const [category, setCategory] = useState(TICKET_CATEGORIES[0])
     const [details, setDetails] = useState('')
-    const [photos, setPhotos] = useState<Array<{ uri: string, name: string, type: string }>>([])
+    const [photos, setPhotos] = useState<{ uri: string, name: string, type: string }[]>([])
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
 

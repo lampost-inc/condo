@@ -44,7 +44,6 @@ export interface GuardApi {
 }
 
 /* The shell's types and the guard's mirror the same contract; casts bridge nominal differences. */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 export function guardApiFrom (api: GateApi): GuardApi {
     return {
         offlineSnapshot: (gateId) => api.offlineSnapshot(gateId) as Promise<any>,
@@ -63,4 +62,3 @@ export function guardApiFrom (api: GateApi): GuardApi {
         hostsForLocation: (id) => api.hostsForLocation(id) as Promise<any>,
     }
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */

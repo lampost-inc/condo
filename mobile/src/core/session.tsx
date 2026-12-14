@@ -6,8 +6,9 @@
 // user out when the server says the token is no longer valid.
 
 import * as SecureStore from 'expo-secure-store'
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
+import { AuthHolder } from './authHolder'
 import { setCondoToken } from './condoLink'
 import { APP_VARIANT, GATE_URL } from './config'
 import { GraphQLClient } from './gql/client'
@@ -56,27 +57,24 @@ function pickHost (me: Me | null, hostId: ID | null): Host | null {
 export function SessionProvider ({ children, api: injectedApi, initial }: SessionProviderProps): React.JSX.Element {
     const [ready, setReady] = useState(initial !== undefined)
     const [state, setState] = useState<Stored | null>(initial ?? null)
-    const tokenRef = useRef<string | null>(initial?.token ?? null)
-    tokenRef.current = state?.token ?? null
+    const [auth] = useState(() => new AuthHolder(initial?.token ?? null))
 
     const persist = useCallback(async (next: Stored | null) => {
         setState(next)
-        tokenRef.current = next?.token ?? null
+        auth.setToken(next?.token ?? null)
         try {
             if (next) await SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify(next))
             else await SecureStore.deleteItemAsync(STORAGE_KEY)
         } catch {
             // Secure storage can be unavailable (web, some emulators). The session still works in memory.
         }
-    }, [])
-
-    const signOutRef = useRef<() => void>(() => undefined)
+    }, [auth])
 
     const api = useMemo(() => injectedApi ?? new GateApi(new GraphQLClient({
         url: GATE_URL,
-        getToken: () => tokenRef.current,
-        onUnauthenticated: () => signOutRef.current(),
-    })), [injectedApi])
+        getToken: auth.getToken,
+        onUnauthenticated: auth.onUnauthenticated,
+    })), [injectedApi, auth])
 
     useEffect(() => {
         if (initial !== undefined) return
@@ -86,14 +84,14 @@ export function SessionProvider ({ children, api: injectedApi, initial }: Sessio
                 if (!alive || !raw) return
                 const parsed = JSON.parse(raw) as Stored
                 if (parsed?.token && parsed?.me) {
-                    tokenRef.current = parsed.token
+                    auth.setToken(parsed.token)
                     setState(parsed)
                 }
             })
             .catch(() => undefined)
             .finally(() => { if (alive) setReady(true) })
         return () => { alive = false }
-    }, [initial])
+    }, [initial, auth])
 
     const signIn = useCallback(async (auth: AuthResult) => {
         const activeHostId = auth.me.hosts.length === 1 ? auth.me.hosts[0].id : null
@@ -104,7 +102,9 @@ export function SessionProvider ({ children, api: injectedApi, initial }: Sessio
         await persist(null)
         await setCondoToken(null).catch(() => undefined)
     }, [persist])
-    signOutRef.current = () => { void signOut() }
+    useEffect(() => {
+        auth.setOnUnauthenticated(() => { void signOut() })
+    }, [auth, signOut])
 
     const setActiveHost = useCallback(async (hostId: ID) => {
         if (!state) return

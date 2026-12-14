@@ -6,7 +6,7 @@
 //   const status = useLiveStatus()          // 'connecting' | 'ready' | 'offline'
 //   usePolling(fetchFn, 5000, enabled)      // re-run while enabled
 
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 
 import { GATE_WS_URL } from './config'
@@ -20,7 +20,8 @@ type Listener = (event: LiveEvent) => void
 
 export interface LiveClientOptions {
     url: string
-    getToken: () => string | null
+    /** Optional token source; without it the client uses the token given to setToken(). */
+    getToken?: () => string | null
     onUnauthenticated?: () => void
     WebSocketImpl?: typeof WebSocket
     minBackoffMs?: number
@@ -36,8 +37,14 @@ export class LiveClient {
     private timer: ReturnType<typeof setTimeout> | null = null
     private wanted = false
     private _status: LiveStatus = 'idle'
+    private token: string | null = null
 
     constructor (private readonly opts: LiveClientOptions) {}
+
+    /** Token used for the next connection (when no getToken option was given). */
+    setToken (token: string | null): void {
+        this.token = token
+    }
 
     get status (): LiveStatus { return this._status }
 
@@ -85,7 +92,7 @@ export class LiveClient {
     }
 
     private connect (): void {
-        const token = this.opts.getToken()
+        const token = this.opts.getToken ? this.opts.getToken() : this.token
         if (!token) { this.setStatus('idle'); return }
         const WS = this.opts.WebSocketImpl ?? WebSocket
         this.setStatus('connecting')
@@ -143,15 +150,13 @@ const LiveContext = createContext<LiveClient | null>(null)
 /** Owns the shared LiveClient: connects while signed in and the app is in the foreground. */
 export function LiveProvider ({ children, client: injected }: { children: React.ReactNode, client?: LiveClient }): React.JSX.Element {
     const { token, signOut } = useSession()
-    const tokenRef = useRef(token)
-    tokenRef.current = token
     const client = useMemo(() => injected ?? new LiveClient({
         url: GATE_WS_URL,
-        getToken: () => tokenRef.current,
         onUnauthenticated: () => { void signOut() },
     }), [injected, signOut])
 
     useEffect(() => {
+        client.setToken(token)
         if (!token) { client.stop(); return }
         client.start()
         const sub = AppState.addEventListener('change', state => {
@@ -173,32 +178,28 @@ export function useLiveClient (): LiveClient {
 /** Subscribe to a live event type for the lifetime of the component. */
 export function useLive<T extends LiveEventType> (type: T | '*', handler: (event: Extract<LiveEvent, { type: T }>) => void): void {
     const client = useLiveClient()
-    const ref = useRef(handler)
-    ref.current = handler
-    useEffect(() => client.on(type, e => ref.current(e as Extract<LiveEvent, { type: T }>)), [client, type])
+    const onEvent = useEffectEvent((e: LiveEvent) => handler(e as Extract<LiveEvent, { type: T }>))
+    useEffect(() => client.on(type, e => onEvent(e)), [client, type])
 }
 
 export function useLiveStatus (): LiveStatus {
     const client = useLiveClient()
-    const [status, setStatus] = useState<LiveStatus>(client.status)
-    useEffect(() => {
-        setStatus(client.status)
-        return client.onStatus(setStatus)
-    }, [client])
-    return status
+    return useSyncExternalStore(
+        useCallback(onChange => client.onStatus(onChange), [client]),
+        () => client.status,
+    )
 }
 
 /** Call fn every intervalMs while enabled and the app is in the foreground. */
 export function usePolling (fn: () => unknown, intervalMs: number, enabled: boolean): void {
-    const ref = useRef(fn)
-    ref.current = fn
+    const tick = useEffectEvent(() => { void fn() })
     useEffect(() => {
         if (!enabled) return
-        let timer: ReturnType<typeof setInterval> | null = setInterval(() => { void ref.current() }, intervalMs)
+        let timer: ReturnType<typeof setInterval> | null = setInterval(() => { tick() }, intervalMs)
         const sub = AppState.addEventListener('change', state => {
             if (state === 'active' && !timer) {
-                void ref.current()
-                timer = setInterval(() => { void ref.current() }, intervalMs)
+                tick()
+                timer = setInterval(() => { tick() }, intervalMs)
             } else if (state !== 'active' && timer) {
                 clearInterval(timer)
                 timer = null

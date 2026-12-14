@@ -8,7 +8,7 @@
 export interface UploadFile { uri: string, name: string, type: string }
 
 export class GraphQLError extends Error {
-    readonly errors: Array<{ message: string, extensions?: Record<string, unknown>, path?: Array<string | number> }>
+    readonly errors: { message: string, extensions?: Record<string, unknown>, path?: (string | number)[] }[]
     readonly status?: number
 
     constructor (message: string, errors: GraphQLError['errors'], status?: number) {

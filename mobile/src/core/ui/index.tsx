@@ -143,7 +143,7 @@ export function TextField ({ label, error, testID, style, ...rest }: TextInputPr
 
 export function Segmented<T extends string> ({ value, options, onChange, testID }: {
     value: T
-    options: Array<{ value: T, label: string }>
+    options: { value: T, label: string }[]
     onChange: (v: T) => void
     testID?: string
 }): React.JSX.Element {

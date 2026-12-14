@@ -17,13 +17,13 @@ import type { ResidentStack } from '../navigation'
 import type { RouteProp } from '@react-navigation/native'
 
 /** Month grid (Mon-first) of days present. Exported for tests. */
-export function monthGrid (month: string, days: AttendanceDay[]): Array<{ date: string, day: number, present: boolean } | null> {
+export function monthGrid (month: string, days: AttendanceDay[]): ({ date: string, day: number, present: boolean } | null)[] {
     const [y, m] = month.split('-').map(Number)
     const first = new Date(y, m - 1, 1)
     const count = new Date(y, m, 0).getDate()
     const lead = (first.getDay() + 6) % 7
     const present = new Set(days.filter(d => d.inAt).map(d => d.date))
-    const cells: Array<{ date: string, day: number, present: boolean } | null> = Array(lead).fill(null)
+    const cells: ({ date: string, day: number, present: boolean } | null)[] = Array(lead).fill(null)
     for (let d = 1; d <= count; d++) {
         const date = `${month}-${String(d).padStart(2, '0')}`
         cells.push({ date, day: d, present: present.has(date) })
