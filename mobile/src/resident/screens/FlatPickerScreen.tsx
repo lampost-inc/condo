@@ -6,7 +6,7 @@ import { useTerms } from '../../core/terms'
 import { Avatar, Button, Card, ListRow, Screen, Text } from '../../core/ui'
 
 /** Shown after sign-in when the person belongs to several flats/departments, and from More. */
-export function FlatPickerScreen ({ onDone }: { onDone?: () => void }): React.JSX.Element {
+export function FlatPickerScreen ({ onDone, onAddFlat }: { onDone?: () => void, onAddFlat?: () => void }): React.JSX.Element {
     const { me, activeHost, setActiveHost, signOut } = useSession()
     const { tl } = useTerms()
     const hosts = me?.hosts ?? []
@@ -23,8 +23,9 @@ export function FlatPickerScreen ({ onDone }: { onDone?: () => void }): React.JS
                         right={activeHost?.id === h.id ? <Text color='#16794C' variant='label'>Current</Text> : undefined}
                         onPress={async () => { await setActiveHost(h.id); onDone?.() }} />
                 ))}
-                {hosts.length === 0 ? <Text muted>No {tl('hostLocations')} are linked to this account yet. Ask the office to add you.</Text> : null}
+                {hosts.length === 0 ? <Text muted>No {tl('hostLocations')} are linked to this account yet.</Text> : null}
             </Card>
+            {onAddFlat ? <Button kind='secondary' title={s('addFlat.title', { hostLocation: tl('hostLocation') })} onPress={onAddFlat} testID='resident.picker.addFlat' /> : null}
             {hosts.length === 0 ? <Button kind='ghost' title={s('more.signOut')} onPress={() => { void signOut() }} testID='resident.picker.signOut' /> : null}
         </Screen>
     )

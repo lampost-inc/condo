@@ -7,6 +7,11 @@
 //   the flush and keeps the action at the head for the next try (with backoff).
 // - A business rejection (the server says no) does not block the queue: the action
 //   moves to `failed` with the server's message so the guard can see it.
+// - A rate-limit refusal (contract 2.1: TOO_MANY_REQUESTS / HTTP 429) holds the whole
+//   queue for the server's retryAfterSec. Even a forced flush (network back) waits,
+//   so a reconnecting gate phone can't hammer the server.
+
+import { retryAfterSecOf } from '../../core/gql/client'
 
 export type QueuedKind =
     | 'createVisitRequest'
@@ -28,6 +33,8 @@ export interface QueuedAction {
     nextAttemptAt: string | null
     status: 'pending' | 'failed'
     lastError: string | null
+    /** Set by a rate-limit refusal: no attempt before this time, even when forced. */
+    holdUntil?: string | null
 }
 
 export interface KeyValueStorage {
@@ -42,6 +49,8 @@ export interface FlushResult {
     failed: number
     remaining: number
     stoppedByNetwork: boolean
+    /** True when the server rate-limited the head action and the queue is on hold. */
+    rateLimited: boolean
 }
 
 export class RetryableError extends Error {
@@ -160,11 +169,17 @@ export class SyncQueue {
         let sent = 0
         let failed = 0
         let stoppedByNetwork = false
+        let rateLimited = false
 
         for (;;) {
             const head = this.items.find(i => i.status === 'pending')
             if (!head) break
-            if (!opts.force && head.nextAttemptAt && Date.parse(head.nextAttemptAt) > this.now().getTime()) {
+            const nowMs = this.now().getTime()
+            if (head.holdUntil && Date.parse(head.holdUntil) > nowMs) {
+                rateLimited = true
+                break
+            }
+            if (!opts.force && head.nextAttemptAt && Date.parse(head.nextAttemptAt) > nowMs) {
                 stoppedByNetwork = true
                 break
             }
@@ -176,6 +191,16 @@ export class SyncQueue {
             } catch (err) {
                 head.attempts += 1
                 head.lastError = err instanceof Error ? err.message : String(err)
+                const retryAfterSec = retryAfterSecOf(err)
+                if (retryAfterSec !== null) {
+                    const until = new Date(this.now().getTime() + retryAfterSec * 1000).toISOString()
+                    head.holdUntil = until
+                    head.nextAttemptAt = until
+                    await this.persist()
+                    rateLimited = true
+                    break
+                }
+                head.holdUntil = null
                 if (retryable(err)) {
                     head.nextAttemptAt = new Date(this.now().getTime() + backoffMs(head.attempts)).toISOString()
                     await this.persist()
@@ -188,7 +213,7 @@ export class SyncQueue {
                 await this.persist()
             }
         }
-        return { sent, failed, remaining: this.pendingCount, stoppedByNetwork }
+        return { sent, failed, remaining: this.pendingCount, stoppedByNetwork, rateLimited }
     }
 }
 

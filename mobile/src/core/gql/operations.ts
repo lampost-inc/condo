@@ -28,7 +28,10 @@ import type {
     EntryLog,
     HostContact,
     HostLocation,
+    HouseholdInvite,
+    HouseholdMember,
     ID,
+    InviteHouseholdMemberInput,
     LogDeliveryInput,
     Me,
     OfflineSnapshot,
@@ -70,6 +73,9 @@ function withRecurrence<T extends { recurrence?: unknown }> (p: T): T {
         return { ...p, recurrence: null }
     }
 }
+
+const MEMBER = 'isManager isMe host { id name phone escalationOrder receivesApprovals isLocationHead }'
+const INVITE = 'id invitedName invitedPhone relation status expiresAt acceptedAt createdAt hostLocation { id name } invitedBy { id name }'
 
 const ENTRY = 'id kind sourceId personName inAt outAt gate { id name } hostLocation { id name } exitGate { id name }'
 const ATTENDANCE = 'id inAt outAt gate { id name } regularVisitor { id name }'
@@ -244,10 +250,63 @@ export class GateApi {
         return d.logDelivery
     }
 
+    /** The guard types the code the host shows. Guards may not read collectionOtp, so no OTP in the selection. */
+    async collectDeliveryAtGate (deliveryId: ID, otp: string): Promise<Delivery> {
+        const d = await this.client.request<{ collectDelivery: Delivery }>(
+            `mutation ($data: CollectDeliveryInput!) { collectDelivery(data: $data) { ${DELIVERY_GUARD} } }`, { data: { deliveryId, otp } })
+        return d.collectDelivery
+    }
+
     async collectDelivery (deliveryId: ID, otp: string): Promise<Delivery> {
         const d = await this.client.request<{ collectDelivery: Delivery }>(
             `mutation ($data: CollectDeliveryInput!) { collectDelivery(data: $data) { ${DELIVERY} } }`, { data: { deliveryId, otp } })
         return d.collectDelivery
+    }
+
+    /** Contract 2.1: the host asks for a fresh collection code (e.g. after 5 wrong tries at the gate). */
+    async regenerateCollectionOtp (deliveryId: ID): Promise<Delivery> {
+        const d = await this.client.request<{ regenerateCollectionOtp: Delivery }>(
+            `mutation ($data: RegenerateCollectionOtpInput!) { regenerateCollectionOtp(data: $data) { ${DELIVERY} } }`, { data: { deliveryId } })
+        return d.regenerateCollectionOtp
+    }
+
+    // ---------------- household (contract 2.1)
+    async householdMembers (hostLocationId: ID): Promise<HouseholdMember[]> {
+        const d = await this.client.request<{ householdMembers: HouseholdMember[] }>(
+            `query ($id: ID!) { householdMembers(hostLocationId: $id) { ${MEMBER} } }`, { id: hostLocationId })
+        return d.householdMembers
+    }
+
+    async householdInvites (hostLocationId: ID): Promise<HouseholdInvite[]> {
+        const d = await this.client.request<{ allHouseholdInvites: HouseholdInvite[] }>(
+            `query ($where: HouseholdInviteWhereInput) { allHouseholdInvites(where: $where, first: 50) { ${INVITE} } }`,
+            { where: { hostLocation: { id: hostLocationId }, status: 'pending' } })
+        return d.allHouseholdInvites
+    }
+
+    async inviteHouseholdMember (data: InviteHouseholdMemberInput): Promise<HouseholdInvite> {
+        const d = await this.client.request<{ inviteHouseholdMember: HouseholdInvite }>(
+            `mutation ($data: InviteHouseholdMemberInput!) { inviteHouseholdMember(data: $data) { ${INVITE} } }`, { data })
+        return d.inviteHouseholdMember
+    }
+
+    async revokeHouseholdInvite (inviteId: ID): Promise<HouseholdInvite> {
+        const d = await this.client.request<{ revokeHouseholdInvite: HouseholdInvite }>(
+            `mutation ($data: RevokeHouseholdInviteInput!) { revokeHouseholdInvite(data: $data) { ${INVITE} } }`, { data: { inviteId } })
+        return d.revokeHouseholdInvite
+    }
+
+    async removeHouseholdMember (hostId: ID): Promise<void> {
+        await this.client.request<{ removeHouseholdMember: { id: ID } }>(
+            'mutation ($data: RemoveHouseholdMemberInput!) { removeHouseholdMember(data: $data) { id } }', { data: { hostId } })
+    }
+
+    async updateHouseholdMember (hostId: ID, patch: { receivesApprovals?: boolean, escalationOrder?: number }): Promise<void> {
+        const data: Record<string, unknown> = { hostId }
+        if (patch.receivesApprovals !== undefined) data.receivesApprovals = patch.receivesApprovals
+        if (patch.escalationOrder !== undefined) data.escalationOrder = patch.escalationOrder
+        await this.client.request<{ updateHouseholdMember: { id: ID } }>(
+            'mutation ($data: UpdateHouseholdMemberInput!) { updateHouseholdMember(data: $data) { id escalationOrder receivesApprovals } }', { data })
     }
 
     // ---------------- entries

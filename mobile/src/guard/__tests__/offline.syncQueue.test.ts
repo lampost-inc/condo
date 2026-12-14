@@ -27,7 +27,7 @@ describe('SyncQueue', () => {
         const seen: string[] = []
         const r = await q.flush(async (a) => { seen.push(a.clientRequestId) })
         expect(seen).toEqual(['a', 'b', 'c'])
-        expect(r).toEqual({ sent: 3, failed: 0, remaining: 0, stoppedByNetwork: false })
+        expect(r).toEqual({ sent: 3, failed: 0, remaining: 0, stoppedByNetwork: false, rateLimited: false })
     })
 
     it('ignores a second enqueue with the same clientRequestId and sends the id to the server', async () => {
@@ -47,7 +47,7 @@ describe('SyncQueue', () => {
         await q.enqueue(act('b'))
         const exec = jest.fn().mockRejectedValueOnce(new RetryableError('offline'))
         const r1 = await q.flush(exec)
-        expect(r1).toMatchObject({ sent: 0, remaining: 2, stoppedByNetwork: true })
+        expect(r1).toMatchObject({ sent: 0, remaining: 2, stoppedByNetwork: true, rateLimited: false })
         expect(exec).toHaveBeenCalledTimes(1)
         const head = q.snapshot()[0]
         expect(head).toMatchObject({ clientRequestId: 'a', attempts: 1, lastError: 'offline', status: 'pending' })
@@ -79,7 +79,7 @@ describe('SyncQueue', () => {
         const r = await q.flush(async (a) => {
             if (a.clientRequestId === 'a') throw new Error('Pass already used')
         })
-        expect(r).toEqual({ sent: 1, failed: 1, remaining: 0, stoppedByNetwork: false })
+        expect(r).toEqual({ sent: 1, failed: 1, remaining: 0, stoppedByNetwork: false, rateLimited: false })
         expect(q.snapshot()).toEqual([expect.objectContaining({ clientRequestId: 'a', status: 'failed', lastError: 'Pass already used' })])
         await q.dismiss('a')
         expect(q.snapshot()).toEqual([])

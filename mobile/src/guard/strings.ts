@@ -1,6 +1,7 @@
 // Guard app copy. Nouns that differ between a society and a factory come from the
 // terminology pack: pass the result of useTerms() to gs().
 
+import { errorMessage, retryAfterSecOf } from '../core/gql/client'
 import { fill } from '../core/terms'
 
 import type { Terms } from '../core/terms'
@@ -93,6 +94,10 @@ const en = {
     'parcel.none': 'No {deliveries} waiting.',
     'parcel.saved': '{delivery} logged. The {host} has been told.',
     'parcel.for': 'For {hostLocation} {location}',
+    'parcel.handOver': 'Hand over',
+    'parcel.otp': 'Code the {host} shows',
+    'parcel.confirm': 'Confirm hand-over',
+    'parcel.handedOver': '{delivery} handed over.',
 
     'inside.title': 'Inside now',
     'inside.none': 'Nobody is marked inside.',
@@ -113,6 +118,15 @@ const en = {
 export type GuardStringKey = keyof typeof en
 
 /** Guard string with {placeholders}; nouns from the terminology pack are always available. */
+/**
+ * Text for a failed gate action: the rate-limit sentence as it is ("Too many attempts.
+ * Try again in N minutes."), anything else wrapped in common.error.
+ */
+export function guardErrorText (err: unknown, terms: Terms): string {
+    if (retryAfterSecOf(err) !== null) return errorMessage(err)
+    return gs('common.error', terms, { message: errorMessage(err) })
+}
+
 export function gs (key: GuardStringKey, terms: Terms, params: Record<string, string | number | null | undefined> = {}): string {
     const nouns: Record<string, string> = {}
     for (const [k, v] of Object.entries(terms)) {

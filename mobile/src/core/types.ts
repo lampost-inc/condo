@@ -283,6 +283,39 @@ export interface LogDeliveryInput {
     clientRequestId?: string
 }
 
+// ---------------------------------------------------------------- household (contract 2.1)
+
+export type HouseholdRelation = 'family' | 'tenant' | 'staff' | 'other'
+export type HouseholdInviteStatus = 'pending' | 'accepted' | 'revoked' | 'expired'
+
+export interface HouseholdInvite {
+    id: ID
+    hostLocation?: Pick<HostLocation, 'id' | 'name'> | null
+    invitedName: string
+    invitedPhone: string
+    relation: HouseholdRelation
+    status: HouseholdInviteStatus
+    invitedBy?: Pick<Host, 'id' | 'name'> | null
+    expiresAt: DateTime
+    acceptedAt?: DateTime | null
+    createdAt: DateTime
+}
+
+/** One member of a flat or department, as householdMembers returns it. */
+export interface HouseholdMember {
+    host: Pick<Host, 'id' | 'name' | 'phone' | 'escalationOrder' | 'receivesApprovals' | 'isLocationHead'>
+    isManager: boolean
+    isMe: boolean
+}
+
+export interface InviteHouseholdMemberInput {
+    hostLocationId: ID
+    name: string
+    phone: string
+    relation: HouseholdRelation
+    receivesApprovals?: boolean
+}
+
 // ---------------------------------------------------------------- live events (contracts/events.md)
 
 export type LiveEvent =

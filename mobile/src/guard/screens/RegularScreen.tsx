@@ -6,7 +6,7 @@ import { OfflineBanner } from '../components/OfflineBanner'
 import { QrScanner } from '../components/QrScanner'
 import { Big, BigButton, Body, Card, Chip, Muted, Screen, s } from '../components/ui'
 import { useGuard } from '../context'
-import { gs, rejectText } from '../strings'
+import { gs, guardErrorText, rejectText } from '../strings'
 
 import { CodeEntry } from './CodeScreen'
 
@@ -30,7 +30,7 @@ export function RegularScreen ({ navigation }: GuardScreenProps<'Regular'>): Rea
         try {
             setResult(await offline.regularVisitor(input, direction))
         } catch (e) {
-            setError(gs('common.error', terms, { message: e instanceof Error ? e.message : String(e) }))
+            setError(guardErrorText(e, terms))
         } finally {
             setBusy(false)
         }

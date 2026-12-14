@@ -7,7 +7,7 @@
 import fs from 'fs'
 import path from 'path'
 
-import { buildSchema, getVariableValues, parse, validate, visit, GraphQLSchema, OperationDefinitionNode } from 'graphql'
+import { buildSchema, extendSchema, getVariableValues, parse, validate, visit, GraphQLSchema, OperationDefinitionNode } from 'graphql'
 
 import { GateApi } from '../gql/operations'
 
@@ -17,8 +17,16 @@ type Call = { query: string, variables: Record<string, unknown> }
 
 const SCHEMA_PATH = path.resolve(__dirname, '../../../../contracts/schema.graphql')
 
-function loadSchema (): GraphQLSchema {
-    return buildSchema(fs.readFileSync(SCHEMA_PATH, 'utf8'))
+const EXTENSION_2_1 = path.resolve(__dirname, 'fixtures/contract-2.1.extension.graphql')
+
+/**
+ * contracts/schema.graphql, plus the 2.1 spec extension while the generated schema is
+ * still 2.0 (contracts/CHANGES-2.1.md). The real 2.1 schema always wins once it lands.
+ */
+function loadSchema (): { schema: GraphQLSchema, extended: boolean } {
+    const base = buildSchema(fs.readFileSync(SCHEMA_PATH, 'utf8'))
+    if (base.getQueryType()?.getFields().householdMembers) return { schema: base, extended: false }
+    return { schema: extendSchema(base, parse(fs.readFileSync(EXTENSION_2_1, 'utf8'))), extended: true }
 }
 
 /** Answers every request with an empty-but-shaped result so GateApi's post-processing runs. */
@@ -79,6 +87,16 @@ async function exerciseEveryOperation (api: GateApi): Promise<void> {
     await api.hostsForLocation('hl1')
     await api.offlineSnapshot('g1')
     await api.attendances('rv1')
+    // contract 2.1
+    await api.collectDeliveryAtGate('del1', '4821')
+    await api.regenerateCollectionOtp('del1')
+    await api.householdMembers('hl1')
+    await api.householdInvites('hl1')
+    await api.inviteHouseholdMember({ hostLocationId: 'hl1', name: 'Neha', phone: '+919811111111', relation: 'family', receivesApprovals: true })
+    await api.revokeHouseholdInvite('inv1')
+    await api.removeHouseholdMember('h2')
+    await api.updateHouseholdMember('h2', { escalationOrder: 1 })
+    await api.updateHouseholdMember('h2', { receivesApprovals: false })
 }
 
 /** Field paths a guard's documents must never select (CHANGES-2.0.md, "Field access"). */
@@ -90,8 +108,8 @@ function selectedFieldNames (query: string): string[] {
     return names
 }
 
-describe('Gate documents against contract 2.0', () => {
-    const schema = loadSchema()
+describe('Gate documents against contract 2.0 (+ 2.1)', () => {
+    const { schema, extended } = loadSchema()
     const calls: Call[] = []
 
     beforeAll(async () => {
@@ -119,8 +137,16 @@ describe('Gate documents against contract 2.0', () => {
         expect(failures).toEqual([])
     })
 
+    it('uses the 2.1 spec extension only until the regenerated schema has household operations', () => {
+        const generated = fs.readFileSync(SCHEMA_PATH, 'utf8')
+        expect(extended).toBe(!/householdMembers\s*\(/.test(generated))
+    })
+
     it('never selects host-only secrets in the operations a guard calls', () => {
         const guardOps = /verifyPass|checkInRegularVisitor|checkOutRegularVisitor|logDelivery/
+        // The guard's hand-over call is the only collectDelivery without the code in its selection.
+        const handOver = calls.filter(c => c.query.includes('collectDelivery') && !c.query.includes('collectionOtp'))
+        expect(handOver).toHaveLength(1)
         for (const { query, variables } of calls) {
             const gateWide = (variables.where as { gate?: unknown } | undefined)?.gate !== undefined
             if (!guardOps.test(query) && !(query.includes('allDeliveries') && gateWide)) continue

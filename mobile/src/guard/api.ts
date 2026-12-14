@@ -38,6 +38,8 @@ export interface GuardApi {
     gateVisits (gateId: string, since: string): Promise<Visit[]>
     visit (id: string): Promise<Visit | null>
     deliveriesAtGate (gateId: string): Promise<Delivery[]>
+    /** Online only: a wrong code must be judged (and rate-limited) by the server. */
+    collectDelivery (deliveryId: string, otp: string): Promise<Delivery>
     insideNow (gateId: string): Promise<EntryLog[]>
     searchHostLocations (siteId: string, search: string): Promise<HostLocation[]>
     hostsForLocation (hostLocationId: string): Promise<Host[]>
@@ -57,6 +59,7 @@ export function guardApiFrom (api: GateApi): GuardApi {
         gateVisits: (gateId, since) => api.visits({ gateId, since }) as Promise<any>,
         visit: (id) => api.visit(id) as Promise<any>,
         deliveriesAtGate: (gateId) => api.deliveries({ gateId, statusIn: ['at_gate'] }) as Promise<any>,
+        collectDelivery: (deliveryId, otp) => api.collectDeliveryAtGate(deliveryId, otp) as Promise<any>,
         insideNow: (gateId) => api.insideNow(gateId) as Promise<any>,
         searchHostLocations: (siteId, search) => api.hostLocations(siteId, search || undefined) as Promise<any>,
         hostsForLocation: (id) => api.hostsForLocation(id) as Promise<any>,

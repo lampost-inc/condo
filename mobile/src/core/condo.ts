@@ -1,6 +1,6 @@
 // Condo back-office features used by the Resident app: complaints (tickets),
-// notices (news items), household members and real phone sign-in. With a Condo URL
-// (EXPO_PUBLIC_CONDO_URL) they go to Condo's own GraphQL API through
+// notices (news items) and real phone sign-in. Household members live in the Gate
+// service (contract 2.1), not here. With a Condo URL (EXPO_PUBLIC_CONDO_URL) they go to Condo's own GraphQL API through
 // packages/condo-client (CondoClientService / CondoClientAuth below). Without one, or
 // in demo mode (EXPO_PUBLIC_DEMO_LOGIN=true), the Mock* classes return SAMPLE DATA and
 // screens show a "sample data" banner whenever `isMock` is true.
@@ -36,8 +36,6 @@ export interface CondoNotice {
     isRead?: boolean
 }
 
-export interface HouseholdMember { id: string, name: string, phone?: string, role: 'owner' | 'family' | 'tenant' }
-
 export interface NewTicketInput {
     unitName: string
     propertyId?: string | null
@@ -55,7 +53,6 @@ export interface CondoService {
     addTicketComment (ticketId: string, text: string): Promise<void>
     listNotices (propertyId?: string | null): Promise<CondoNotice[]>
     markNoticeRead (noticeId: string): Promise<void>
-    listHousehold (unitName: string): Promise<HouseholdMember[]>
 }
 
 /**
@@ -121,10 +118,6 @@ export class MockCondoService implements CondoService {
     async markNoticeRead (noticeId: string): Promise<void> {
         const n = this.notices.find(x => x.id === noticeId)
         if (n) n.isRead = true
-    }
-
-    async listHousehold (): Promise<HouseholdMember[]> {
-        return [{ id: 'sample-h1', name: 'You', role: 'owner' }]
     }
 }
 
@@ -264,12 +257,6 @@ export class CondoClientService implements CondoService {
     async markNoticeRead (noticeId: string): Promise<void> {
         await this.condo.markNewsRead(noticeId)
     }
-
-    /** Condo has no resident-side household list; show the signed-in user. Invites need Condo's invitation API. */
-    async listHousehold (): Promise<HouseholdMember[]> {
-        const u = await this.condo.getCurrentUser()
-        return u ? [{ id: u.id, name: u.name ?? 'You', phone: u.phone ?? undefined, role: 'owner' }] : []
-    }
 }
 
 /** Readable message for Condo's sign-in errors. */
@@ -352,7 +339,6 @@ class LazyCondoService implements CondoService {
     addTicketComment (id: string, t: string) { return this.real.then(r => r.addTicketComment(id, t)) }
     listNotices (p?: string | null) { return this.real.then(r => r.listNotices(p)) }
     markNoticeRead (id: string) { return this.real.then(r => r.markNoticeRead(id)) }
-    listHousehold (u: string) { return this.real.then(r => r.listHousehold(u)) }
 }
 
 /** Real Condo data when a Condo URL is set and the user signed in through Condo; sample data otherwise. */

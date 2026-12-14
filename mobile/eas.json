@@ -1,0 +1,46 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "channel": "development",
+      "environment": "development",
+      "android": { "buildType": "apk" }
+    },
+    "development-resident": { "extends": "development", "env": { "APP_VARIANT": "resident" } },
+    "development-guard": { "extends": "development", "env": { "APP_VARIANT": "guard" } },
+    "development-resident-simulator": { "extends": "development-resident", "ios": { "simulator": true } },
+
+    "preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "environment": "preview",
+      "android": { "buildType": "apk" }
+    },
+    "preview-resident": { "extends": "preview", "env": { "APP_VARIANT": "resident" } },
+    "preview-guard": { "extends": "preview", "env": { "APP_VARIANT": "guard" } },
+    "preview-resident-simulator": { "extends": "preview-resident", "ios": { "simulator": true } },
+
+    "production": {
+      "distribution": "store",
+      "channel": "production",
+      "environment": "production",
+      "autoIncrement": true,
+      "android": { "buildType": "app-bundle" }
+    },
+    "production-resident": { "extends": "production", "env": { "APP_VARIANT": "resident" } },
+    "production-guard": { "extends": "production", "env": { "APP_VARIANT": "guard" } }
+  },
+  "submit": {
+    "production-resident": {
+      "android": { "track": "internal", "serviceAccountKeyPath": "./secrets/play-service-account.json" }
+    },
+    "production-guard": {
+      "android": { "track": "internal", "serviceAccountKeyPath": "./secrets/play-service-account.json" }
+    }
+  }
+}
