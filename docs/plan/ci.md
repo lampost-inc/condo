@@ -1,4 +1,4 @@
-# CI on the fork (pratiksardar/condo)
+# CI on the fork (lampost-inc/condo)
 
 `.github/workflows/society.ci.yml` runs on every push and pull request to `main` and
 `society/**`, and on demand (Actions → society CI → Run workflow). Runners are GitHub's
@@ -44,11 +44,11 @@ Manual-only workflows (`deploy_*`) and the Figma token branches were left alone.
 
 ## Follow-ups
 
-- **yarn.lock (needed for immutable installs).** The committed `yarn.lock` doesn't list the
-  new workspaces (`@app/gate`, `@society/condo-client`) and the packages they added, so the
-  workflow sets `YARN_ENABLE_IMMUTABLE_INSTALLS=false`. On a Mac with normal internet access:
-  `git checkout society/main && yarn install && git add yarn.lock && git commit -m "chore(deps): SOC-16 lockfile for gate workspaces" && git push`.
-  Then delete the `YARN_ENABLE_IMMUTABLE_INSTALLS` line from the workflow.
+- **yarn.lock (done, 15 Dec 2026).** Regenerated for the fork: it lists `@app/gate` and
+  `@society/condo-client` and drops upstream's private submodule apps (callcenter, eps,
+  insurance, …), which the fork can't check out. CI installs immutable again. After an upstream
+  merge or a dependency change, run `yarn install --mode=update-lockfile` and commit the result;
+  on a `yarn.lock` merge conflict take either side and regenerate the same way.
 - **Lint debt:** at the time CI was added, `yarn eslint apps/gate packages/condo-client`
   reported 31 import-order/comma errors, all auto-fixable (`--fix`). The `lint` job fails
   until they're fixed; the test jobs are independent of it.

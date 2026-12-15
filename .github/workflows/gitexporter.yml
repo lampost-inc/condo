@@ -8,7 +8,7 @@ on:
 
 jobs:
   gitexporter:
-    # Upstream only: needs Condo's secrets, registry and runners (fork: pratiksardar/condo)
+    # Upstream only: needs Condo's secrets, registry and runners (fork: lampost-inc/condo)
     if: github.repository == 'open-condo-software/condo'
     name: Gitexporter
     runs-on: self-hosted
