@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   cleanup_old_namespaces:
-    # Upstream only: needs Condo's secrets, registry and runners (fork: pratiksardar/condo)
+    # Upstream only: needs Condo's secrets, registry and runners (fork: lampost-inc/condo)
     if: github.repository == 'open-condo-software/condo'
     name: "Delete review namespaces older than 3 weeks + DBs"
     runs-on: self-hosted

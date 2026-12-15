@@ -2,13 +2,14 @@
 # What runs and why: docs/plan/ci.md. Upstream Condo workflows are guarded to
 # `open-condo-software/condo` and do not run here.
 #
-# Runners: Lampost's self-hosted pool by default (vps425 Linux for the backend job, which needs
-# Docker; the MacBook for the mobile job; any pool runner for the rest). Each job's runner can be
-# overridden with a repository variable holding a JSON array of labels, e.g. for an emergency on
-# GitHub-hosted minutes: SOCIETY_LINUX_RUNNER='["ubuntu-latest"]'.
-#   SOCIETY_LINUX_RUNNER  default ["self-hosted","Linux","X64","vps425"]   (gate)
-#   SOCIETY_POOL_RUNNER   default ["self-hosted","lampost-pool"]           (lint, contract-mock)
-#   SOCIETY_MAC_RUNNER    default ["self-hosted","macOS","ARM64","lampost-mac"] (mobile)
+# Runners: GitHub-hosted `ubuntu-latest` by default (free for this public repository, and always
+# available). Lampost's self-hosted pool is opt-in per job, with a repository variable holding a
+# JSON array of labels (Settings -> Secrets and variables -> Actions -> Variables):
+#   SOCIETY_LINUX_RUNNER  e.g. ["self-hosted","Linux","X64","vps425"]       (gate; needs Docker)
+#   SOCIETY_POOL_RUNNER   e.g. ["self-hosted","lampost-pool"]               (lint, contract-mock)
+#   SOCIETY_MAC_RUNNER    e.g. ["self-hosted","macOS","ARM64","lampost-mac"] (mobile)
+# Set a variable only once those runners are online and their runner group allows this repository
+# and public repositories; otherwise every job waits in "Queued" forever (docs/plan/ci.md).
 # The repository is public and these runners are Lampost's own machines, so every job refuses
 # pull requests opened from other forks (the `if:` on each job). Self-hosted runners keep state
 # between jobs: every port is picked at random and every process and container is cleaned up.
@@ -31,17 +32,12 @@ permissions:
 env:
   NODE_VERSION: '24'
   TURBO_TELEMETRY_DISABLED: '1'
-  # TODO(SOC-16): the committed yarn.lock does not yet list the new workspaces
-  # (@app/gate, @society/condo-client) and their dependencies. Once it is regenerated
-  # on a machine that can reach cdn.sheetjs.com and committed, drop this line so
-  # `yarn install` runs immutable, as upstream Condo's CI does.
-  YARN_ENABLE_IMMUTABLE_INSTALLS: 'false'
 
 jobs:
   # ---------------------------------------------------------------- backend
   gate:
     name: Gate service + condo-client + contract suite (real server)
-    runs-on: ${{ fromJSON(vars.SOCIETY_LINUX_RUNNER || '["self-hosted","Linux","X64","vps425"]') }}
+    runs-on: ${{ fromJSON(vars.SOCIETY_LINUX_RUNNER || '["ubuntu-latest"]') }}
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 60
     services:
@@ -116,8 +112,9 @@ jobs:
           yarn --version
           yarn install
 
+      # From the root: `yarn workspace @app/gate build:deps` can't find the root's turbo binary.
       - name: Build the gate's packages
-        run: yarn workspace @app/gate build:deps
+        run: yarn turbo build --filter=@app/gate^... --filter=!@app/condo
 
       - name: condo-client typecheck and tests
         run: |
@@ -145,6 +142,8 @@ jobs:
           DEFAULT_TEST_USER_SECRET=ci-user-$(openssl rand -hex 8)
           TESTS_FAKE_CLIENT_MODE=true
           DISABLE_LOGGING=true
+          # the global GraphQL rate limit sees every test request as one client and trips before the gate abuse limits under test
+          DISABLE_RATE_LIMIT=true
           EOF
           sed -i 's/^ *//' apps/gate/.env
 
@@ -160,6 +159,9 @@ jobs:
 
       - name: Gate tests (schema, unit, admin, pages)
         working-directory: apps/gate
+        env:
+          # the realtime specs read REDIS_URL from the environment, not from apps/gate/.env
+          REDIS_URL: redis://127.0.0.1:${{ env.REDIS_PORT }}/40
         run: npx jest --ci 2>&1 | tee ../../gate-tests.log; exit "${PIPESTATUS[0]}"
 
       # ---- contract suite against two real servers (society and factory, on random free ports)
@@ -176,12 +178,25 @@ jobs:
           done
           DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/gate-contract" node bin/seed.js contract
           DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/gate-contract-factory" node bin/seed.js contract-factory
+          # the real service has no development sign-in for admins: metrics and retention sign in as a
+          # platform admin through GATE_ADMIN_EMAIL / GATE_ADMIN_PASSWORD (tests/contract/README.md)
+          admin_password="ci-admin-$(openssl rand -hex 12)"
+          echo "::add-mask::$admin_password"
+          for db in gate-contract gate-contract-factory; do
+            DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/$db" \
+              node bin/create-user.js qa-admin@gate.local "{\"password\":\"$admin_password\",\"isAdmin\":true}"
+          done
+          echo "GATE_ADMIN_EMAIL=qa-admin@gate.local" >> "$GITHUB_ENV"
+          echo "GATE_ADMIN_PASSWORD=$admin_password" >> "$GITHUB_ENV"
 
       - name: Start both gate servers and their workers
         working-directory: apps/gate
         env:
           NODE_ENV: development
           GATE_DEV_FAKE_CONDO: 'true'
+          # every contract test signs in from 127.0.0.1; the per-IP limit of 20 a minute is checked
+          # by the gate's own schema tests (and by limits.test.js only with GATE_STRICT_LIMITS)
+          GATE_LIMIT_AUTH_PER_MIN: '10000'
         run: |
           start () { # name port db redis-index
             DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/$3" REDIS_URL="redis://127.0.0.1:$REDIS_PORT/$4" \
@@ -237,7 +252,7 @@ jobs:
 
   lint:
     name: Lint gate + condo-client
-    runs-on: ${{ fromJSON(vars.SOCIETY_POOL_RUNNER || '["self-hosted","lampost-pool"]') }}
+    runs-on: ${{ fromJSON(vars.SOCIETY_POOL_RUNNER || '["ubuntu-latest"]') }}
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 30
     steps:
@@ -253,7 +268,7 @@ jobs:
   # ---------------------------------------------------------------- contract (mock)
   contract-mock:
     name: Contract suite against the mock server
-    runs-on: ${{ fromJSON(vars.SOCIETY_POOL_RUNNER || '["self-hosted","lampost-pool"]') }}
+    runs-on: ${{ fromJSON(vars.SOCIETY_POOL_RUNNER || '["ubuntu-latest"]') }}
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 15
     steps:
@@ -295,7 +310,7 @@ jobs:
   # ---------------------------------------------------------------- mobile
   mobile:
     name: Mobile apps (types, lint, tests, bundles)
-    runs-on: ${{ fromJSON(vars.SOCIETY_MAC_RUNNER || '["self-hosted","macOS","ARM64","lampost-mac"]') }}
+    runs-on: ${{ fromJSON(vars.SOCIETY_MAC_RUNNER || '["ubuntu-latest"]') }}
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 40
     steps:

@@ -10,7 +10,7 @@ on:
 
 jobs:
   cleanup:
-    # Upstream only: needs Condo's secrets, registry and runners (fork: pratiksardar/condo)
+    # Upstream only: needs Condo's secrets, registry and runners (fork: lampost-inc/condo)
     if: github.repository == 'open-condo-software/condo'
     name: Cleanup
     runs-on: self-hosted

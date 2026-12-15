@@ -26,10 +26,9 @@ Internet ──443──> Caddy ──> condo:4006 ──┐
   the stack uses about 8-10 GB at pilot load.
 - **Three DNS names** pointing at the VM's IP (A records), e.g. `condo.example.in`,
   `gate.example.in`, `address.example.in`.
-- **The fork's `yarn.lock` regenerated.** The new workspaces (`apps/gate`,
-  `packages/condo-client`) and gate dependencies must be in it. On a developer machine with
-  normal internet access: `yarn install` on the branch, then commit `yarn.lock`. Until then,
-  set `YARN_IMMUTABLE=false` in `.env` (the build then resolves the lockfile itself).
+- **`yarn.lock` is the fork's own.** It lists the gate workspaces and not upstream's private
+  submodule apps, so the image installs with `--immutable`. Keep `YARN_IMMUTABLE=true`; after
+  changing dependencies run `yarn install --mode=update-lockfile` and commit `yarn.lock`.
 - **Accounts and keys** (can come later; the stack starts without them):
   - Google Maps Platform key with the Places API (address lookup when creating properties).
   - SMS for phone sign-in: a Twilio account with an Indian sender (or another provider added
@@ -66,7 +65,7 @@ Redis stay on the internal Docker network.
 ## 2. Get the code and configure
 
 ```bash
-git clone https://github.com/pratiksardar/condo.git ~/condo
+git clone https://github.com/lampost-inc/condo.git ~/condo
 cd ~/condo && git checkout society/main
 cd deploy/pilot
 cp .env.example .env

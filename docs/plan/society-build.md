@@ -92,6 +92,29 @@ GATE_FACTORY_URL=http://localhost:4041/admin/api SEED_IDS_FACTORY=<factory ids> 
 npx vitest run contract     # mock: 52 passed | 2 skipped
 ```
 
+## Condo base (pinning)
+
+From 15 Dec 2026, `society/main` takes Condo only from **upstream release tags**
+(`release-vX.Y.Z` on open-condo-software/condo), never from upstream `main`.
+
+- **Current base:** upstream `main` at `2388b4e` (11 Dec), plus `78c4cfb` (hide sensitive
+  headers in HTTP logs) merged on 15 Dec in `d8d09d4`. Both are ahead of the latest tag,
+  `release-v5.36.4`.
+- **Why not reset to `release-v5.36.4`:** the 29 upstream commits between that tag and
+  `2388b4e` change `packages/keystone` (rate limiting, the whoami middleware,
+  `prepareKeystone`), which the gate's G3/G4 runs were done on. Rebuilding on the older tag
+  would mean replaying 92 commits (10 merges) and force-pushing a tested branch.
+- **Next pin:** the first release tag that contains `78c4cfb`. Until then, don't merge upstream.
+
+Updating Condo:
+
+1. `git fetch upstream tag release-vX.Y.Z --no-tags && git merge release-vX.Y.Z` on a
+   `society/condo-X.Y.Z` branch.
+2. `yarn.lock` conflict: take either side, then `yarn install --mode=update-lockfile`.
+3. `yarn workspace @app/gate maketypes:condo` if Condo's schema changed (`condoSchema.graphql`).
+4. Society CI green on the branch (gate schema tests + contract suite on real servers), then
+   merge into `society/main` and update "Current base" above.
+
 ## Local environment in the build workspace
 
 - Node 24: `export PATH=/home/claude/tools/bin:$PATH` (node 24 + yarn 4.17).

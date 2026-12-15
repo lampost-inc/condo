@@ -70,7 +70,9 @@ describe('permissions', () => {
     })
 
     it('guards see only names of hosts until a visit escalates', async () => {
-        const { hostsForLocation } = await g.gql('query { hostsForLocation(hostLocationId: "hl-B-101") { name phone } }')
+        // B-201: no contract file escalates a visit there (metrics ends one at B-101 in no_response,
+        // which shows B-101's phones for 30 minutes on a shared real server)
+        const { hostsForLocation } = await g.gql('query { hostsForLocation(hostLocationId: "hl-B-201") { name phone } }')
         expect(hostsForLocation.length).toBeGreaterThan(0)
         expect(hostsForLocation.every(h => h.phone === null)).toBe(true)
     })
