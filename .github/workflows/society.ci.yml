@@ -2,13 +2,14 @@
 # What runs and why: docs/plan/ci.md. Upstream Condo workflows are guarded to
 # `open-condo-software/condo` and do not run here.
 #
-# Runners: Lampost's self-hosted pool by default (vps425 Linux for the backend job, which needs
-# Docker; the MacBook for the mobile job; any pool runner for the rest). Each job's runner can be
-# overridden with a repository variable holding a JSON array of labels, e.g. for an emergency on
-# GitHub-hosted minutes: SOCIETY_LINUX_RUNNER='["ubuntu-latest"]'.
-#   SOCIETY_LINUX_RUNNER  default ["self-hosted","Linux","X64","vps425"]   (gate)
-#   SOCIETY_POOL_RUNNER   default ["self-hosted","lampost-pool"]           (lint, contract-mock)
-#   SOCIETY_MAC_RUNNER    default ["self-hosted","macOS","ARM64","lampost-mac"] (mobile)
+# Runners: GitHub-hosted `ubuntu-latest` by default (free for this public repository, and always
+# available). Lampost's self-hosted pool is opt-in per job, with a repository variable holding a
+# JSON array of labels (Settings -> Secrets and variables -> Actions -> Variables):
+#   SOCIETY_LINUX_RUNNER  e.g. ["self-hosted","Linux","X64","vps425"]       (gate; needs Docker)
+#   SOCIETY_POOL_RUNNER   e.g. ["self-hosted","lampost-pool"]               (lint, contract-mock)
+#   SOCIETY_MAC_RUNNER    e.g. ["self-hosted","macOS","ARM64","lampost-mac"] (mobile)
+# Set a variable only once those runners are online and their runner group allows this repository
+# and public repositories; otherwise every job waits in "Queued" forever (docs/plan/ci.md).
 # The repository is public and these runners are Lampost's own machines, so every job refuses
 # pull requests opened from other forks (the `if:` on each job). Self-hosted runners keep state
 # between jobs: every port is picked at random and every process and container is cleaned up.
@@ -36,7 +37,7 @@ jobs:
   # ---------------------------------------------------------------- backend
   gate:
     name: Gate service + condo-client + contract suite (real server)
-    runs-on: ${{ fromJSON(vars.SOCIETY_LINUX_RUNNER || '["self-hosted","Linux","X64","vps425"]') }}
+    runs-on: ${{ fromJSON(vars.SOCIETY_LINUX_RUNNER || '["ubuntu-latest"]') }}
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 60
     services:
@@ -233,7 +234,7 @@ jobs:
 
   lint:
     name: Lint gate + condo-client
-    runs-on: ${{ fromJSON(vars.SOCIETY_POOL_RUNNER || '["self-hosted","lampost-pool"]') }}
+    runs-on: ${{ fromJSON(vars.SOCIETY_POOL_RUNNER || '["ubuntu-latest"]') }}
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 30
     steps:
@@ -249,7 +250,7 @@ jobs:
   # ---------------------------------------------------------------- contract (mock)
   contract-mock:
     name: Contract suite against the mock server
-    runs-on: ${{ fromJSON(vars.SOCIETY_POOL_RUNNER || '["self-hosted","lampost-pool"]') }}
+    runs-on: ${{ fromJSON(vars.SOCIETY_POOL_RUNNER || '["ubuntu-latest"]') }}
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 15
     steps:
@@ -291,7 +292,7 @@ jobs:
   # ---------------------------------------------------------------- mobile
   mobile:
     name: Mobile apps (types, lint, tests, bundles)
-    runs-on: ${{ fromJSON(vars.SOCIETY_MAC_RUNNER || '["self-hosted","macOS","ARM64","lampost-mac"]') }}
+    runs-on: ${{ fromJSON(vars.SOCIETY_MAC_RUNNER || '["ubuntu-latest"]') }}
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 40
     steps:

@@ -60,21 +60,24 @@ Manual-only workflows (`deploy_*`) and the Figma token branches were left alone.
   pinned actions) and `bash -n` on every `run:` script. Running `actionlint` locally
   (`brew install actionlint`) before the first push is worthwhile.
 
-## Self-hosted runners (lampost-inc, from 14 Dec 2026)
+## Self-hosted runners (lampost-inc, opt-in since 15 Dec 2026)
 
-The repository moved to `lampost-inc/condo` so CI can use Lampost's own runners:
+From 14 Dec 2026 every job defaulted to Lampost's self-hosted runners. No runner ever picked the
+jobs up (every run from b5b7751 on sat in "Queued"), so on 15 Dec 2026 the defaults went back
+to GitHub's `ubuntu-latest`, which is free for this public repository. The self-hosted runners
+are now opt-in, one repository variable per job group, each holding a JSON array of labels
+(Settings → Secrets and variables → Actions → Variables):
 
-| Job | Default runner labels | Why |
-| --- | --- | --- |
-| gate | `self-hosted, Linux, X64, vps425` | needs Docker for the Postgres service and Redis |
-| lint, contract-mock | `self-hosted, lampost-pool` | any free MacBook or vps425 runner |
-| mobile | `self-hosted, macOS, ARM64, lampost-mac` | Expo bundling, fastest on the MacBook |
+| Variable | Jobs | Self-hosted labels | Why |
+| --- | --- | --- | --- |
+| `SOCIETY_LINUX_RUNNER` | gate | `["self-hosted","Linux","X64","vps425"]` | needs Docker for the Postgres service and Redis |
+| `SOCIETY_POOL_RUNNER` | lint, contract-mock | `["self-hosted","lampost-pool"]` | any free MacBook or vps425 runner |
+| `SOCIETY_MAC_RUNNER` | mobile | `["self-hosted","macOS","ARM64","lampost-mac"]` | Expo bundling, fastest on the MacBook |
 
-Override per job with a repository variable holding a JSON array (Settings → Secrets and
-variables → Actions → Variables): `SOCIETY_LINUX_RUNNER`, `SOCIETY_POOL_RUNNER`,
-`SOCIETY_MAC_RUNNER`. Emergency fallback to GitHub-hosted minutes: set it to `["ubuntu-latest"]`.
+Unset (or `["ubuntu-latest"]`) means GitHub-hosted. Set a variable only after the checks below
+pass, then watch one run: if its jobs stay "Queued", delete the variable again.
 
-Before the first run:
+Before setting a variable:
 1. **Runner group access:** in lampost-inc → Settings → Actions → Runner groups, the group that
    holds the MacBook and vps425 runners must allow this repository, and **"Allow public
    repositories"** must be on (the repo is a public fork). Otherwise jobs wait forever in "Queued".
