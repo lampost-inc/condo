@@ -13,8 +13,8 @@
 # Build args:
 #   REGISTRY        image registry prefix (default docker.io)
 #   APPS            turbo filters for what to build
-#   YARN_IMMUTABLE  "true" (default) refuses a stale yarn.lock; set "false" only until the
-#                   fork's yarn.lock has been regenerated with the new workspaces
+#   YARN_IMMUTABLE  "true" (default) refuses a stale yarn.lock; "false" only for a local
+#                   build with uncommitted dependency changes
 #
 # Estimates (4 vCPU / 16 GB VM, cold cache): install 6-10 min, build 15-25 min (the Condo
 # Next.js build alone needs about 6 GB of heap). Final image about 4-5 GB uncompressed.

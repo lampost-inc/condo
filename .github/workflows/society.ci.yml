@@ -31,11 +31,6 @@ permissions:
 env:
   NODE_VERSION: '24'
   TURBO_TELEMETRY_DISABLED: '1'
-  # TODO(SOC-16): the committed yarn.lock does not yet list the new workspaces
-  # (@app/gate, @society/condo-client) and their dependencies. Once it is regenerated
-  # on a machine that can reach cdn.sheetjs.com and committed, drop this line so
-  # `yarn install` runs immutable, as upstream Condo's CI does.
-  YARN_ENABLE_IMMUTABLE_INSTALLS: 'false'
 
 jobs:
   # ---------------------------------------------------------------- backend
@@ -116,8 +111,9 @@ jobs:
           yarn --version
           yarn install
 
+      # From the root: `yarn workspace @app/gate build:deps` can't find the root's turbo binary.
       - name: Build the gate's packages
-        run: yarn workspace @app/gate build:deps
+        run: yarn turbo build --filter=@app/gate^... --filter=!@app/condo
 
       - name: condo-client typecheck and tests
         run: |
