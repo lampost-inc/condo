@@ -157,6 +157,9 @@ jobs:
 
       - name: Gate tests (schema, unit, admin, pages)
         working-directory: apps/gate
+        env:
+          # the realtime specs read REDIS_URL from the environment, not from apps/gate/.env
+          REDIS_URL: redis://127.0.0.1:${{ env.REDIS_PORT }}/40
         run: npx jest --ci 2>&1 | tee ../../gate-tests.log; exit "${PIPESTATUS[0]}"
 
       # ---- contract suite against two real servers (society and factory, on random free ports)
