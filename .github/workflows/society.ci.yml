@@ -142,6 +142,8 @@ jobs:
           DEFAULT_TEST_USER_SECRET=ci-user-$(openssl rand -hex 8)
           TESTS_FAKE_CLIENT_MODE=true
           DISABLE_LOGGING=true
+          # the global GraphQL rate limit sees every test request as one client and trips before the gate abuse limits under test
+          DISABLE_RATE_LIMIT=true
           EOF
           sed -i 's/^ *//' apps/gate/.env
 
