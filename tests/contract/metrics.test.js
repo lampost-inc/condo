@@ -64,11 +64,11 @@ afterAll(() => server.close())
 describe('pilot metrics', () => {
     it('counts visits by purpose and outcome for the period', async () => {
         const m = await metrics(boss, boss.me.site.id)
-        expect(m.visitsTotal).toBe(5)
+        count(m.visitsTotal, 5)
         const purpose = (k) => m.visitsByPurpose[k] ?? 0
-        expect([purpose('guest'), purpose('delivery'), purpose('cab'), purpose('service')]).toEqual([2, 1, 1, 1])
+        ;[['guest', 2], ['delivery', 1], ['cab', 1], ['service', 1]].forEach(([k, n]) => count(purpose(k), n))
         const outcome = (k) => m.visitsByOutcome[k] ?? 0
-        expect(['approved', 'denied', 'leave_at_gate', 'no_response', 'cancelled'].map(outcome)).toEqual([1, 1, 1, 1, 1])
+        ;['approved', 'denied', 'leave_at_gate', 'no_response', 'cancelled'].forEach(k => count(outcome(k), 1))
     })
 
     it('gives response times and shares for the decided and closed visits', async () => {
@@ -76,6 +76,14 @@ describe('pilot metrics', () => {
         expect(m.approvalResponseP50Sec).toBeGreaterThanOrEqual(0)
         expect(m.approvalResponseP50Sec).toBeLessThanOrEqual(m.approvalResponseP90Sec)
         expect(m.approvalResponseP90Sec).toBeLessThan(30)
+        if (server.external) {
+            // other files' visits on the same site shift the shares: check they are shares and not zero
+            expect(m.decidedWithinTimeoutShare).toBeGreaterThan(0)
+            expect(m.decidedWithinTimeoutShare).toBeLessThanOrEqual(1)
+            expect(m.noResponseShare).toBeGreaterThan(0)
+            expect(m.noResponseShare).toBeLessThanOrEqual(1)
+            return
+        }
         // all three decisions came at the first escalation level
         expect(m.decidedWithinTimeoutShare).toBeCloseTo(1, 5)
         // one no_response among five closed visits
