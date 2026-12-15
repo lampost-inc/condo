@@ -178,12 +178,25 @@ jobs:
           done
           DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/gate-contract" node bin/seed.js contract
           DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/gate-contract-factory" node bin/seed.js contract-factory
+          # the real service has no development sign-in for admins: metrics and retention sign in as a
+          # platform admin through GATE_ADMIN_EMAIL / GATE_ADMIN_PASSWORD (tests/contract/README.md)
+          admin_password="ci-admin-$(openssl rand -hex 12)"
+          echo "::add-mask::$admin_password"
+          for db in gate-contract gate-contract-factory; do
+            DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/$db" \
+              node bin/create-user.js qa-admin@gate.local "{\"password\":\"$admin_password\",\"isAdmin\":true}"
+          done
+          echo "GATE_ADMIN_EMAIL=qa-admin@gate.local" >> "$GITHUB_ENV"
+          echo "GATE_ADMIN_PASSWORD=$admin_password" >> "$GITHUB_ENV"
 
       - name: Start both gate servers and their workers
         working-directory: apps/gate
         env:
           NODE_ENV: development
           GATE_DEV_FAKE_CONDO: 'true'
+          # every contract test signs in from 127.0.0.1; the per-IP limit of 20 a minute is checked
+          # by the gate's own schema tests (and by limits.test.js only with GATE_STRICT_LIMITS)
+          GATE_LIMIT_AUTH_PER_MIN: '10000'
         run: |
           start () { # name port db redis-index
             DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PGPORT/$3" REDIS_URL="redis://127.0.0.1:$REDIS_PORT/$4" \
